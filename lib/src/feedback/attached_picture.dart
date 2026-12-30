@@ -93,16 +93,15 @@ class const AttachedPictureTiles({
   }
 
   Future<void> _markUp(BuildContext context, int index) async {
-    final FeedbackMarkup? markup = await showDialog<FeedbackMarkup>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => Dialog.fullscreen(
-        child: FeedbackMarkupEditor(
-          screenshot: pictures[index].screenshot,
-          markup: pictures[index].markup,
-        ),
-      ),
-    );
+    final FeedbackMarkup? markup = await context
+        .showDraftDialog<FeedbackMarkup>(
+          builder: (_) => Dialog.fullscreen(
+            child: FeedbackMarkupEditor(
+              screenshot: pictures[index].screenshot,
+              markup: pictures[index].markup,
+            ),
+          ),
+        );
     if (markup != null && context.mounted) onPictureMarkedUp(index, markup);
   }
 

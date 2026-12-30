@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_feedback.dart';
 import 'attached_picture.dart';
+import 'clipboard_picture_attacher.dart';
 import 'feedback_markup.dart';
 import 'feedback_markup_editor.dart';
 import 'feedback_outbox.dart';
@@ -37,9 +38,6 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
   static const _portraitPreviewWidth = 96.0;
   static const _landscapePreviewMaxHeight = 200.0;
 
-  static TextStyle get _note =>
-      EText.body.small.muted.copyWith(fontSize: ELayout.typeSize(13));
-
   final _message = TextEditingController();
   late bool _includesScreenshot =
       widget.startsWithScreenshot && widget.screenshot != null;
@@ -50,32 +48,8 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
   String? _failure;
   final List<AttachedPicture> _pictures = [];
 
-  /// What is copied may change while this is open, and nothing says when.
-  Timer? _clipboardWatch;
-
-  /// The [PictureClipboard.pictureCopy] offered now.
-  int? _offeredCopy;
-
-  /// The offered picture, where reading it asks the user nothing.
-  Uint8List? _offeredPicture;
-
-  /// The copy last added, which is not offered again.
-  int? _addedCopy;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.clipboard == null) return;
-    unawaited(_lookAtClipboard());
-    _clipboardWatch = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => unawaited(_lookAtClipboard()),
-    );
-  }
-
   @override
   void dispose() {
-    _clipboardWatch?.cancel();
     _message.dispose();
     super.dispose();
   }
@@ -85,61 +59,6 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
       (_message.text.trim().isNotEmpty ||
           _includesScreenshot ||
           _pictures.isNotEmpty);
-
-  bool get _hasRoomForPicture =>
-      _pictures.length < OutgoingFeedback.maxPictures;
-
-  Future<void> _lookAtClipboard() async {
-    final PictureClipboard clipboard = widget.clipboard!;
-    final int? copy = await clipboard.pictureCopy();
-    if (!mounted || copy == _offeredCopy) return;
-    final Uint8List? picture = copy != null && clipboard.readsWithoutAsking
-        ? await clipboard.readPicture()
-        : null;
-    if (!mounted) return;
-    setState(() {
-      _offeredCopy = copy;
-      _offeredPicture = picture;
-    });
-  }
-
-  /// False when no picture is copied, so that what is can be pasted as text.
-  Future<bool> _pastePicture() async {
-    final int? copy = await widget.clipboard!.pictureCopy();
-    if (copy == null) return false;
-    await _attachCopied(copy);
-    return true;
-  }
-
-  Future<void> _attachCopied(int copy) async {
-    if (!mounted || _isSending) return;
-    if (!_hasRoomForPicture) {
-      setState(
-        () => _failure = 'Only ${OutgoingFeedback.maxPictures} pictures fit.',
-      );
-      return;
-    }
-    setState(() => _failure = null);
-    try {
-      final Uint8List? file =
-          (copy == _offeredCopy ? _offeredPicture : null) ??
-          await widget.clipboard!.readPicture();
-      // Refused when the system asked, or gone since.
-      if (file == null) return;
-      final picture = AttachedPicture(
-        screenshot: await FeedbackScreenshot.fromPicture(file),
-      );
-      if (!mounted) return;
-      setState(() {
-        _pictures.add(picture);
-        _addedCopy = copy;
-      });
-    } catch (error) {
-      if (mounted) {
-        setState(() => _failure = 'Could not paste the picture: $error');
-      }
-    }
-  }
 
   Future<void> _send() async {
     if (!_canSend) return;
@@ -188,14 +107,19 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
   }
 
   @override
-  Widget build(BuildContext context) => _isWaitingForServer
-      ? _waitingForServerNotice()
-      : CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.enter, meta: true): _send,
-          },
-          child: _composer(),
-        );
+  Widget build(BuildContext context) => PopScope(
+    // Esc waits for a send to finish, as the close button does.
+    canPop: !_isSending,
+    child: _isWaitingForServer
+        ? _waitingForServerNotice()
+        : CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.enter, meta: true):
+                  _send,
+            },
+            child: _composer(),
+          ),
+  );
 
   Widget _waitingForServerNotice() => AlertDialog(
     title: Text('Feedback saved', style: EText.sectionTitle),
@@ -212,17 +136,17 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
     ],
   );
 
-  Widget _composer() => widget.clipboard == null
-      ? _composerDialog()
-      : Actions(
-          actions: {
-            PasteTextIntent: _PastePictureElseText(pastePicture: _pastePicture),
-          },
-          child: _composerDialog(),
-        );
+  Widget _composer() => ClipboardPictureAttacher(
+    clipboard: widget.clipboard,
+    hasRoom: _pictures.length < OutgoingFeedback.maxPictures,
+    isEnabled: !_isSending,
+    onAttached: (picture) => setState(() => _pictures.add(picture)),
+    onFailureChanged: (failure) => setState(() => _failure = failure),
+    builder: (context, clipboardPictures) => _composerDialog(clipboardPictures),
+  );
 
   /// Send, and why it did not, stay in view however much is above them.
-  Widget _composerDialog() => Dialog(
+  Widget _composerDialog(ClipboardPictures clipboardPictures) => Dialog(
     insetPadding: const EdgeInsets.all(ELayout.spaceLg),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: _dialogWidth),
@@ -238,7 +162,7 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
                 ELayout.spaceLg,
                 0,
               ),
-              child: _whatToSend(),
+              child: _whatToSend(clipboardPictures),
             ),
           ),
           Padding(
@@ -264,19 +188,17 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
     ),
   );
 
-  Widget _whatToSend() => Column(
+  Widget _whatToSend(ClipboardPictures clipboardPictures) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text('Feedback on ${widget.appName}', style: EText.sectionTitle),
       ELayout.vSpace.md,
-      if (_offeredCopy != null &&
-          _offeredCopy != _addedCopy &&
-          _hasRoomForPicture) ...[
-        _clipboardOffer(_offeredCopy!),
+      if (clipboardPictures.offer != null) ...[
+        clipboardPictures.offer!,
         ELayout.vSpace.md,
       ],
-      _messageWithPreview(),
+      _messageWithPreview(clipboardPictures),
       if (_pictures.isNotEmpty) ...[
         ELayout.vSpace.md,
         AttachedPictureTiles(
@@ -294,88 +216,6 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
     ],
   );
 
-  Widget _clipboardOffer(int copy) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: EColors.accentSoft,
-      border: Border.all(color: EColors.accent),
-      borderRadius: ELayout.borderRadiusSm,
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(ELayout.spaceSm),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: ELayout.borderRadiusSm,
-            child: ColoredBox(
-              color: EColors.backgroundLift,
-              child: SizedBox(
-                width: ELayout.typeSize(52),
-                height: ELayout.typeSize(36),
-                child: _offeredPicture == null
-                    ? const Icon(Icons.image_outlined, color: EColors.textMuted)
-                    : Image.memory(
-                        _offeredPicture!,
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                      ),
-              ),
-            ),
-          ),
-          ELayout.hSpace.md,
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Picture on the clipboard', style: EText.label.medium),
-                Text(
-                  widget.clipboard!.readsWithoutAsking
-                      ? 'Or press Cmd+V'
-                      : 'iOS may ask to allow it',
-                  style: _note,
-                ),
-              ],
-            ),
-          ),
-          ELayout.hSpace.sm,
-          FilledButton(
-            style: _compactAction,
-            onPressed: _isSending ? null : () => _attachCopied(copy),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  /// The field's own menu offers Paste only for copied text.
-  Widget _menuThatPastesPictures(
-    BuildContext context,
-    EditableTextState field,
-  ) {
-    if (_offeredCopy == null) {
-      return SystemContextMenu.isSupportedByField(field)
-          ? SystemContextMenu.editableText(editableTextState: field)
-          : AdaptiveTextSelectionToolbar.editableText(editableTextState: field);
-    }
-    return AdaptiveTextSelectionToolbar.buttonItems(
-      anchors: field.contextMenuAnchors,
-      buttonItems: [
-        ContextMenuButtonItem(
-          type: ContextMenuButtonType.paste,
-          onPressed: () async {
-            field.hideToolbar();
-            if (!await _pastePicture() && field.mounted) {
-              await field.pasteText(SelectionChangedCause.toolbar);
-            }
-          },
-        ),
-        ...field.contextMenuButtonItems.where(
-          (item) => item.type != ContextMenuButtonType.paste,
-        ),
-      ],
-    );
-  }
-
   Widget _designFirstChoice() => _choice(
     label: 'Design first',
     caption: 'Pick one of five designs, then approve the build.',
@@ -385,7 +225,7 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
 
   /// A phone's tall picture fits beside the message; a window's wide one would
   /// squeeze it, so that goes below.
-  Widget _messageWithPreview() {
+  Widget _messageWithPreview(ClipboardPictures clipboardPictures) {
     final TextStyle written = EText.body.small.copyWith(
       color: EColors.textPrimary,
     );
@@ -405,7 +245,7 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
       maxLines: 6,
       enabled: !_isSending,
       onChanged: (_) => setState(() {}),
-      contextMenuBuilder: _menuThatPastesPictures,
+      contextMenuBuilder: clipboardPictures.contextMenuBuilder,
     );
     final FeedbackScreenshot? screenshot = widget.screenshot;
     if (screenshot == null) return messageField;
@@ -475,32 +315,21 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
 
   /// Marking the screenshot says it should be sent, so it ticks it.
   Future<void> _markUp(FeedbackScreenshot screenshot) async {
-    final FeedbackMarkup? markup = await showDialog<FeedbackMarkup>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => Dialog.fullscreen(
-        child: FeedbackMarkupEditor(screenshot: screenshot, markup: _markup),
-      ),
-    );
+    final FeedbackMarkup? markup = await context
+        .showDraftDialog<FeedbackMarkup>(
+          builder: (_) => Dialog.fullscreen(
+            child: FeedbackMarkupEditor(
+              screenshot: screenshot,
+              markup: _markup,
+            ),
+          ),
+        );
     if (markup == null || !mounted) return;
     setState(() {
       _markup = markup;
       if (!markup.isEmpty) _includesScreenshot = true;
     });
   }
-
-  static ButtonStyle get _compactAction => ButtonStyle(
-    textStyle: WidgetStatePropertyAll(
-      EText.label.medium.copyWith(fontSize: ELayout.typeSize(14)),
-    ),
-    minimumSize: WidgetStatePropertyAll(
-      Size(ELayout.typeSize(68), ELayout.typeSize(34)),
-    ),
-    padding: const WidgetStatePropertyAll(
-      EdgeInsets.symmetric(horizontal: ELayout.spaceMd),
-    ),
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  );
 
   Widget _screenshotChoiceAndActions() => Row(
     children: [
@@ -509,7 +338,7 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
       else
         const Spacer(),
       TextButton(
-        style: _compactAction.merge(
+        style: ClipboardPictureAttacher.compactAction.merge(
           TextButton.styleFrom(foregroundColor: EColors.textTertiary),
         ),
         onPressed: _isSending ? null : () => Navigator.of(context).pop(),
@@ -517,7 +346,7 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
       ),
       ELayout.hSpace.xs,
       FilledButton(
-        style: _compactAction,
+        style: ClipboardPictureAttacher.compactAction,
         onPressed: _canSend ? _send : null,
         child: Text(_isSending ? 'Sending' : 'Send'),
       ),
@@ -562,28 +391,12 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              if (caption != null) Text(caption, style: _note),
+              if (caption != null)
+                Text(caption, style: ClipboardPictureAttacher.noteStyle),
             ],
           ),
         ),
       ],
     ),
   );
-}
-
-/// Attaches a copied picture where paste would otherwise find no text.
-class _PastePictureElseText({
-  required final Future<bool> Function() _pastePicture,
-}) extends Action<PasteTextIntent> {
-  @override
-  Object? invoke(PasteTextIntent intent) {
-    // The focused field's own paste, which is only offered during this call.
-    final Action<PasteTextIntent>? pasteText = callingAction;
-    unawaited(
-      _pastePicture().then((pasted) {
-        if (!pasted) pasteText?.invoke(intent);
-      }),
-    );
-    return null;
-  }
 }

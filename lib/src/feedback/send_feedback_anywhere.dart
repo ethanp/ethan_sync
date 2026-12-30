@@ -105,10 +105,7 @@ class _SendFeedbackAnywhereState() extends State<SendFeedbackAnywhere> {
       final FeedbackScreenshot? screenshot = await _captureRoutes();
       final BuildContext? navigatorContext = widget.navigatorKey.currentContext;
       if (navigatorContext == null || !navigatorContext.mounted) return;
-      await showDialog<void>(
-        context: navigatorContext,
-        // A stray click must not throw away what was typed.
-        barrierDismissible: false,
+      await navigatorContext.showDraftDialog<void>(
         builder: (_) => FeedbackComposer(
           appName: widget.appName,
           outbox: widget.outbox,

@@ -20,6 +20,7 @@ export 'src/database/purge_foreign_crud.dart';
 export 'src/database/real_data_snapshot.dart';
 export 'src/feedback/app_feedback.dart';
 export 'src/feedback/attached_picture.dart';
+export 'src/feedback/clipboard_picture_attacher.dart';
 export 'src/feedback/e_app_with_feedback.dart';
 export 'src/feedback/feedback_button.dart';
 export 'src/feedback/feedback_composer.dart';
