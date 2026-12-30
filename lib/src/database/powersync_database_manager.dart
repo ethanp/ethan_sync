@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:powersync/powersync.dart';
 
+import 'launched_sqlite_open_factory.dart';
 import 'purge_foreign_crud.dart';
 import 'rewrite_powersync_sdk_jargon.dart';
 
@@ -37,14 +38,19 @@ class PowerSyncDatabaseManager._(
     final path = await databasePath();
     _ensureParentDirectory(path);
 
-    final database = openFactory == null
+    final PowerSyncOpenFactory? databaseOpenFactory =
+        openFactory?.call(path) ??
+        (Platform.isMacOS && !Platform.environment.containsKey('FLUTTER_TEST')
+            ? LaunchedSqliteOpenFactory(path: path)
+            : null);
+    final database = databaseOpenFactory == null
         ? PowerSyncDatabase(
             schema: schema,
             path: path,
             logger: _loggerThatRewritesSdkJargon(logLevel),
           )
         : PowerSyncDatabase.withFactory(
-            openFactory(path),
+            databaseOpenFactory,
             schema: schema,
             logger: _loggerThatRewritesSdkJargon(logLevel),
           );

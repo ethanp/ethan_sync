@@ -30,6 +30,7 @@ dependencies:
   material_ui: ^1.11.1
 
 dev_dependencies:
+  ffi: any
   # Checks, independently, the token PowerSyncJwtCredentials signs.
   dart_jsonwebtoken: ^2.14.0
   flutter_test:
