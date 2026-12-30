@@ -2,24 +2,27 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'feedback_button.dart';
 import 'feedback_composer.dart';
 import 'feedback_markup.dart';
 import 'feedback_outbox.dart';
 import 'picture_clipboard.dart';
-import 'requestable_app.dart';
 import 'three_finger_hold.dart';
 
 const _log = ELogger('SendFeedbackAnywhere');
 
 /// Lets the user send feedback from whatever screen they are on: three fingers
-/// held on the phone, ⌘⇧F on the Mac. Takes a picture of [routes] first, then
-/// opens the composer over them.
+/// held on the phone, ⌘⇧F or a [FeedbackButton] on the Mac. Takes a picture of
+/// [routes] first, then opens the composer over them.
+///
+/// On the Mac, every [EAppHeader] in [routes] shows that button.
 ///
 /// Feedback still waiting from earlier goes out at launch and each time the
 /// app comes back to the front.
@@ -33,6 +36,9 @@ class const SendFeedbackAnywhere({
 
   /// Whether the composer opens with the screenshot ticked.
   final bool startsWithScreenshot = true,
+
+  /// Set to let the user paste pictures into the message.
+  final PictureClipboard? clipboard,
   required final Widget routes,
 }) extends StatefulWidget {
   /// How to open the composer without a button, for the platform this is on.
@@ -45,17 +51,6 @@ class const SendFeedbackAnywhere({
   static VoidCallback? composerOpenerOf(BuildContext context) => context
       .findAncestorStateOfType<_SendFeedbackAnywhereState>()
       ?._captureAndCompose;
-
-  /// Opens the composer to ask for a new feature of any of the given apps, to be
-  /// designed first, with pictures pasted from [clipboard]; null in an app
-  /// without feedback.
-  static void Function(
-    List<RequestableApp> apps, {
-    required PictureClipboard clipboard,
-  })?
-  designRequesterOf(BuildContext context) => context
-      .findAncestorStateOfType<_SendFeedbackAnywhereState>()
-      ?._composeDesignRequest;
 
   /// Where to send more about earlier feedback; null in an app without
   /// feedback.
@@ -103,22 +98,11 @@ class _SendFeedbackAnywhereState() extends State<SendFeedbackAnywhere> {
     return KeyEventResult.handled;
   }
 
-  Future<void> _captureAndCompose() => _compose(screenshotOf: _captureRoutes);
-
-  Future<void> _composeDesignRequest(
-    List<RequestableApp> apps, {
-    required PictureClipboard clipboard,
-  }) => _compose(requestableApps: apps, clipboard: clipboard);
-
-  Future<void> _compose({
-    Future<FeedbackScreenshot?> Function()? screenshotOf,
-    List<RequestableApp>? requestableApps,
-    PictureClipboard? clipboard,
-  }) async {
+  Future<void> _captureAndCompose() async {
     if (_isComposing) return;
     _isComposing = true;
     try {
-      final FeedbackScreenshot? screenshot = await screenshotOf?.call();
+      final FeedbackScreenshot? screenshot = await _captureRoutes();
       final BuildContext? navigatorContext = widget.navigatorKey.currentContext;
       if (navigatorContext == null || !navigatorContext.mounted) return;
       await showDialog<void>(
@@ -130,8 +114,7 @@ class _SendFeedbackAnywhereState() extends State<SendFeedbackAnywhere> {
           outbox: widget.outbox,
           screenshot: screenshot,
           startsWithScreenshot: widget.startsWithScreenshot,
-          requestableApps: requestableApps,
-          clipboard: clipboard,
+          clipboard: widget.clipboard,
         ),
       );
     } finally {
@@ -171,6 +154,12 @@ class _SendFeedbackAnywhereState() extends State<SendFeedbackAnywhere> {
   @override
   Widget build(BuildContext context) => ThreeFingerHold(
     onHeld: _captureAndCompose,
-    child: RepaintBoundary(key: _screenshotBoundary, child: widget.routes),
+    child: RepaintBoundary(
+      key: _screenshotBoundary,
+      child: EAppWideHeaderActions(
+        actions: const [FeedbackButton()],
+        child: widget.routes,
+      ),
+    ),
   );
 }

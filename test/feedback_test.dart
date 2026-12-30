@@ -216,6 +216,8 @@ void main() {
       EScreenFixture screen, {
       bool startsWithScreenshot = true,
       String? unlockPin,
+      PictureClipboard? clipboard,
+      PreferredSizeWidget? topBar,
     }) async {
       await tester.runAsync(ETheme.loadAssetsForWidgetTests);
       screen.apply(tester);
@@ -232,10 +234,11 @@ void main() {
               outbox: outbox,
               navigatorKey: navigatorKey,
               startsWithScreenshot: startsWithScreenshot,
+              clipboard: clipboard,
               routes: routes,
             ),
             home: Scaffold(
-              appBar: AppBar(title: const Text('Today')),
+              appBar: topBar ?? AppBar(title: const Text('Today')),
               body: ListView(
                 children: [
                   for (var set = 1; set <= 12; set++)
@@ -454,33 +457,28 @@ void main() {
 
       final AppFeedback feedback = outbox.sent.single;
       expect(feedback.designFirst, isTrue);
-      expect(feedback.app, isNull);
       expect(AppFeedback.fromJson(feedback.toJson()).designFirst, isTrue);
     });
 
-    testWidgets('a feature of another app can be asked for', (tester) async {
-      await show(tester, EScreenFixture.ethansIphone);
-      SendFeedbackAnywhere.designRequesterOf(
-        tester.element(find.text('Today')),
-      )!(const [
-        RequestableApp(name: 'books'),
-        RequestableApp(name: 'health'),
-      ], clipboard: _Clipboard());
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'See what helped');
-      await tester.pump();
-      await tester.tap(find.text('Send'));
-      await tester.pumpAndSettle();
-      expect(outbox.sent, isEmpty, reason: 'no app is chosen yet');
-      await tester.tap(find.text('health'));
-      await tester.pumpAndSettle();
-      await writePng(tester, 'composer_design_request_iphone');
-      await tester.tap(find.text('Send'));
-      await tester.pumpAndSettle();
+    testWidgets('a Mac top bar has a Feedback button that opens the form', (
+      tester,
+    ) async {
+      await show(tester, macWindow, topBar: const EAppHeader(title: 'Today'));
+      await writePng(tester, 'header_feedback_button_mac');
+      await tester.tap(find.text('Feedback'));
+      await settleComposer(tester);
+      expect(find.text('Feedback on Workouts'), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+    });
 
-      final AppFeedback feedback = outbox.sent.single;
-      expect((feedback.app, feedback.designFirst), ('health', true));
-      expect(feedback.screenshotPng, isNull);
+    testWidgets('a phone top bar has no Feedback button', (tester) async {
+      await show(
+        tester,
+        EScreenFixture.ethansIphone,
+        topBar: const EAppHeader(title: 'Today'),
+      );
+      expect(find.text('Feedback'), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     Future<Uint8List> drawnPicture(WidgetTester tester, Color color) async =>
@@ -519,22 +517,20 @@ void main() {
       }
     }
 
-    Future<void> requestDesign(
+    Future<void> composeWithClipboard(
       WidgetTester tester,
       EScreenFixture screen,
       _Clipboard clipboard,
     ) async {
-      await show(tester, screen);
-      SendFeedbackAnywhere.designRequesterOf(
+      await show(
+        tester,
+        screen,
+        startsWithScreenshot: false,
+        clipboard: clipboard,
+      );
+      SendFeedbackAnywhere.composerOpenerOf(
         tester.element(find.text('Today')),
-      )!(const [
-        RequestableApp(name: 'books'),
-        RequestableApp(name: 'finances'),
-        RequestableApp(name: 'health'),
-        RequestableApp(name: 'workbench'),
-        RequestableApp(name: 'workouts'),
-        RequestableApp(name: 'line age'),
-      ], clipboard: clipboard);
+      )!();
       await settlePictures(tester);
     }
 
@@ -560,7 +556,7 @@ void main() {
       tester,
     ) async {
       final clipboard = _Clipboard();
-      await requestDesign(tester, macWindow, clipboard);
+      await composeWithClipboard(tester, macWindow, clipboard);
       expect(find.text('Picture on the clipboard'), findsNothing);
 
       copyText(tester, 'A rest timer. ');
@@ -574,8 +570,6 @@ void main() {
       expect(find.text('A rest timer. '), findsOneWidget, reason: 'no text');
 
       await tester.tap(find.byTooltip('Remove picture 2'));
-      await tester.pump();
-      await tester.tap(find.text('workouts'));
       await tester.pump();
       await tester.tap(find.text('Send'));
       await tester.pumpAndSettle();
@@ -597,7 +591,7 @@ void main() {
       tester,
     ) async {
       final clipboard = _Clipboard();
-      await requestDesign(tester, macWindow, clipboard);
+      await composeWithClipboard(tester, macWindow, clipboard);
       clipboard.copy(await drawnPicture(tester, const Color(0xFF4CC3A0)));
       await tester.pump(const Duration(seconds: 1));
       await settlePictures(tester);
@@ -615,11 +609,10 @@ void main() {
         'A rest timer I can set per exercise. Lay it out like this, with the '
         'ring this thick.',
       );
-      await tester.tap(find.text('workouts'));
       clipboard.copy(await drawnPicture(tester, const Color(0xFFE8613C)));
       await tester.pump(const Duration(seconds: 1));
       await settlePictures(tester);
-      await writePng(tester, 'design_request_offer_mac');
+      await writePng(tester, 'composer_picture_offer_mac');
 
       for (var added = 1; added < OutgoingFeedback.maxPictures; added++) {
         await pressPaste(tester);
@@ -627,7 +620,7 @@ void main() {
       expect(find.text('Picture on the clipboard'), findsNothing);
       await pressPaste(tester);
       expect(find.text('Only 6 pictures fit.'), findsOneWidget);
-      await writePng(tester, 'design_request_full_mac');
+      await writePng(tester, 'composer_picture_full_mac');
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -636,25 +629,27 @@ void main() {
     ) async {
       final clipboard = _Clipboard(readsWithoutAsking: false)
         ..copy(await drawnPicture(tester, const Color(0xFFE8613C)));
-      await requestDesign(tester, EScreenFixture.ethansIphone, clipboard);
+      await composeWithClipboard(
+        tester,
+        EScreenFixture.ethansIphone,
+        clipboard,
+      );
       expect(find.text('iOS may ask to allow it'), findsOneWidget);
       expect(clipboard.reads, 0);
       await tester.enterText(
         find.byType(TextField),
         'A rest timer I can set per exercise.',
       );
-      await tester.tap(find.text('workouts'));
-      await tester.pump();
-      await writePng(tester, 'design_request_offer_iphone');
+      await writePng(tester, 'composer_picture_offer_iphone');
 
       await tester.longPress(find.byType(TextField));
       await tester.pumpAndSettle();
-      await writePng(tester, 'design_request_menu_iphone');
+      await writePng(tester, 'composer_picture_menu_iphone');
       await tester.tap(find.text('Paste'));
       await settlePictures(tester);
       expect(clipboard.reads, 1);
       expect(find.byTooltip('Remove picture 1'), findsOneWidget);
-      await writePng(tester, 'design_request_pasted_iphone');
+      await writePng(tester, 'composer_picture_pasted_iphone');
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -662,7 +657,11 @@ void main() {
       tester,
     ) async {
       final clipboard = _Clipboard(readsWithoutAsking: false)..copyRefused();
-      await requestDesign(tester, EScreenFixture.ethansIphone, clipboard);
+      await composeWithClipboard(
+        tester,
+        EScreenFixture.ethansIphone,
+        clipboard,
+      );
       await tester.tap(find.text('Add'));
       await settlePictures(tester);
       expect(find.byTooltip('Remove picture 1'), findsNothing);

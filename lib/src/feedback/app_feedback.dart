@@ -7,7 +7,7 @@ import 'feedback_markup.dart';
 import 'outgoing_feedback.dart';
 
 /// What the user wants changed in the app they are using.
-/// `FeedbackService.deliver` adds which app that is, unless [app] names another.
+/// `FeedbackService.deliver` adds which app that is.
 class const AppFeedback({
   @override required final String id,
   required final String message,
@@ -29,10 +29,6 @@ class const AppFeedback({
   /// [OutgoingFeedback.maxPictures].
   final List<MarkedUpScreenshot> pictures = const [],
 
-  /// The app it is about when that is not the one it is sent from, as the sync
-  /// app is named (`workouts`).
-  final String? app,
-
   /// Whether the user wants to pick from several designs before anything is
   /// built, and to approve the build before it ships.
   final bool designFirst = false,
@@ -44,7 +40,6 @@ class const AppFeedback({
     Uint8List? markedScreenshotPng,
     Map<String, dynamic>? screenshotMarkup,
     List<MarkedUpScreenshot> pictures = const [],
-    String? app,
     bool designFirst = false,
   }) => AppFeedback(
     id: uuid.v4(),
@@ -55,7 +50,6 @@ class const AppFeedback({
     markedScreenshotPng: markedScreenshotPng,
     screenshotMarkup: screenshotMarkup,
     pictures: pictures,
-    app: app,
     designFirst: designFirst,
   );
 
@@ -78,7 +72,6 @@ class const AppFeedback({
         for (final picture in json['pictures'] as List<dynamic>? ?? const [])
           MarkedUpScreenshot.fromJson(picture as Map<String, dynamic>),
       ],
-      app: json['app'] as String?,
       designFirst: json['designFirst'] as bool? ?? false,
     );
   }
@@ -99,7 +92,6 @@ class const AppFeedback({
     'screenshotMarkup': ?screenshotMarkup,
     if (pictures.isNotEmpty)
       'pictures': [for (final picture in pictures) picture.toJson()],
-    'app': ?app,
     if (designFirst) 'designFirst': true,
   };
 }

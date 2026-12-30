@@ -21,6 +21,7 @@ export 'src/database/real_data_snapshot.dart';
 export 'src/feedback/app_feedback.dart';
 export 'src/feedback/attached_picture.dart';
 export 'src/feedback/e_app_with_feedback.dart';
+export 'src/feedback/feedback_button.dart';
 export 'src/feedback/feedback_composer.dart';
 export 'src/feedback/feedback_follow_up.dart';
 export 'src/feedback/feedback_markup.dart';
@@ -30,7 +31,6 @@ export 'src/feedback/feedback_service.dart';
 export 'src/feedback/marked_screenshot_view.dart';
 export 'src/feedback/outgoing_feedback.dart';
 export 'src/feedback/picture_clipboard.dart';
-export 'src/feedback/requestable_app.dart' show RequestableApp;
 export 'src/feedback/send_feedback_anywhere.dart';
 export 'src/host/backend_endpoints.dart';
 export 'src/host/backend_host_resolver.dart'

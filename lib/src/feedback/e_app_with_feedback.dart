@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../config/dotenv_sync_bootstrap.dart';
 import 'feedback_outbox.dart';
 import 'feedback_service.dart';
+import 'picture_clipboard.dart';
 import 'send_feedback_anywhere.dart';
 
 /// [EApp] plus [SendFeedbackAnywhere] around its routes, under the PIN pad.
@@ -28,6 +29,9 @@ class const EAppWithFeedback({
   /// Pass the app's own to hear of deliveries ([FeedbackService.delivered]).
   /// Built from `.env` otherwise.
   final FeedbackService? feedbackService,
+
+  /// Set to let feedback carry pasted pictures.
+  final PictureClipboard? clipboard,
 }) extends StatefulWidget {
   @override
   State<EAppWithFeedback> createState() => _EAppWithFeedbackState();
@@ -58,6 +62,7 @@ class _EAppWithFeedbackState() extends State<EAppWithFeedback> {
     outbox: _outbox!,
     navigatorKey: _navigatorKey,
     startsWithScreenshot: widget.startsWithScreenshot,
+    clipboard: widget.clipboard,
     routes: routes,
   );
 }

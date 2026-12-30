@@ -86,6 +86,11 @@ void main() {
         expect(jwt.payload['sub'], 'default');
         expect(jwt.payload['aud'], 'powersync');
         expect(jwt.header?['kid'], 'test-key');
+        expect(jwt.header?['alg'], 'HS256');
+        expect(
+          (jwt.payload['exp'] as int) - (jwt.payload['iat'] as int),
+          const Duration(hours: 24).inSeconds,
+        );
       },
     );
 

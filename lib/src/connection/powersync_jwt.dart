@@ -1,4 +1,6 @@
-import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 /// Signs the short-lived HS256 JWT PowerSync expects for custom authentication.
 ///
@@ -14,17 +16,29 @@ class const PowerSyncJwtCredentials({
   final String audience = 'powersync',
   final Duration expiry = const Duration(hours: 24),
 }) {
+  /// Signed here because a token library would bring a `pointycastle` version
+  /// that not every app's other encryption libraries accept.
   String sign() {
-    final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final jwt = JWT(
-      {
-        'sub': userId,
-        'aud': audience,
-        'iat': nowSeconds,
-        'exp': DateTime.now().add(expiry).millisecondsSinceEpoch ~/ 1000,
-      },
-      header: {'kid': keyId},
-    );
-    return jwt.sign(SecretKey(secret), algorithm: JWTAlgorithm.HS256);
+    final DateTime now = DateTime.now();
+    final String headerAndClaims =
+        [
+              {'alg': 'HS256', 'typ': 'JWT', 'kid': keyId},
+              {
+                'sub': userId,
+                'aud': audience,
+                'iat': now.millisecondsSinceEpoch ~/ 1000,
+                'exp': now.add(expiry).millisecondsSinceEpoch ~/ 1000,
+              },
+            ]
+            .map((part) => _unpaddedBase64Url(utf8.encode(jsonEncode(part))))
+            .join('.');
+    final Digest signature = Hmac(
+      sha256,
+      utf8.encode(secret),
+    ).convert(utf8.encode(headerAndClaims));
+    return '$headerAndClaims.${_unpaddedBase64Url(signature.bytes)}';
   }
+
+  String _unpaddedBase64Url(List<int> bytes) =>
+      base64Url.encode(bytes).replaceAll('=', '');
 }

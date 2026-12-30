@@ -14,7 +14,6 @@ import 'feedback_service.dart';
 import 'marked_screenshot_view.dart';
 import 'outgoing_feedback.dart';
 import 'picture_clipboard.dart';
-import 'requestable_app.dart';
 
 /// Dialog that writes and sends one piece of feedback. Closes itself once the
 /// service has it; says so when it has to wait on this device instead.
@@ -24,10 +23,6 @@ class const FeedbackComposer({
   required final FeedbackOutbox outbox,
   required final FeedbackScreenshot? screenshot,
   required final bool startsWithScreenshot,
-
-  /// Set to ask for a new feature of any of these apps, designed first, rather
-  /// than for a change to the app this is in.
-  final List<RequestableApp>? requestableApps,
 
   /// Set to let the user paste pictures into the message, and to offer them
   /// the one already copied.
@@ -41,8 +36,6 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
   static const _dialogWidth = 460.0;
   static const _portraitPreviewWidth = 96.0;
   static const _landscapePreviewMaxHeight = 200.0;
-  static const _designFirstCaption =
-      'Pick one of five designs, then approve the build.';
 
   static TextStyle get _note =>
       EText.body.small.muted.copyWith(fontSize: ELayout.typeSize(13));
@@ -51,8 +44,7 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
   late bool _includesScreenshot =
       widget.startsWithScreenshot && widget.screenshot != null;
   FeedbackMarkup _markup = const FeedbackMarkup();
-  late bool _designFirst = widget.requestableApps != null;
-  String? _requestedApp;
+  bool _designFirst = false;
   bool _isSending = false;
   bool _isWaitingForServer = false;
   String? _failure;
@@ -90,7 +82,6 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
 
   bool get _canSend =>
       !_isSending &&
-      (widget.requestableApps == null || _requestedApp != null) &&
       (_message.text.trim().isNotEmpty ||
           _includesScreenshot ||
           _pictures.isNotEmpty);
@@ -166,12 +157,9 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
       delivery = await widget.outbox.send(
         AppFeedback.now(
           message: _message.text.trim(),
-          // Where it was asked says nothing about another app's screen.
-          platform: _requestedApp != null
-              ? widget.appName
-              : '${defaultTargetPlatform.name} '
-                    '${screenSize.width.round()}x${screenSize.height.round()}',
-          app: _requestedApp,
+          platform:
+              '${defaultTargetPlatform.name} '
+              '${screenSize.width.round()}x${screenSize.height.round()}',
           designFirst: _designFirst,
           screenshotPng: picture?.png,
           markedScreenshotPng: picture?.markedPng,
@@ -280,22 +268,12 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _heading(),
+      Text('Feedback on ${widget.appName}', style: EText.sectionTitle),
       ELayout.vSpace.md,
       if (_offeredCopy != null &&
           _offeredCopy != _addedCopy &&
           _hasRoomForPicture) ...[
         _clipboardOffer(_offeredCopy!),
-        ELayout.vSpace.md,
-      ],
-      if (widget.requestableApps != null) ...[
-        RequestableAppGrid(
-          apps: widget.requestableApps!,
-          chosenName: _requestedApp,
-          onAppChosen: _isSending
-              ? null
-              : (app) => setState(() => _requestedApp = app),
-        ),
         ELayout.vSpace.md,
       ],
       _messageWithPreview(),
@@ -311,25 +289,8 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
               setState(() => _pictures.removeAt(index)),
         ),
       ],
-      if (widget.requestableApps == null) ...[
-        ELayout.vSpace.sm,
-        _designFirstChoice(),
-      ],
-    ],
-  );
-
-  Widget _heading() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        widget.requestableApps == null
-            ? 'Feedback on ${widget.appName}'
-            : 'Design a feature',
-        style: EText.sectionTitle,
-      ),
-      // It can only be designed first, so this says so instead of offering it.
-      if (widget.requestableApps != null)
-        Text(_designFirstCaption, style: _note),
+      ELayout.vSpace.sm,
+      _designFirstChoice(),
     ],
   );
 
@@ -417,7 +378,7 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
 
   Widget _designFirstChoice() => _choice(
     label: 'Design first',
-    caption: _designFirstCaption,
+    caption: 'Pick one of five designs, then approve the build.',
     isChosen: _designFirst,
     onToggled: () => setState(() => _designFirst = !_designFirst),
   );
@@ -436,9 +397,7 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
       style: written,
       // Darker than the dialog, so it reads as the place to write.
       decoration: EInput.filled(
-        hintText: widget.requestableApps == null
-            ? 'What should change?'
-            : 'What should it let you do, and why does that matter?',
+        hintText: 'What should change?',
         hintStyle: written.muted,
         fillColor: EColors.backgroundLift,
       ),
