@@ -35,7 +35,7 @@ export 'src/feedback/picture_clipboard.dart';
 export 'src/feedback/send_feedback_anywhere.dart';
 export 'src/host/backend_endpoints.dart';
 export 'src/host/backend_host_resolver.dart'
-    show BackendHostResolver, HostProbeOutcome, TcpProbe;
+    show BackendHostResolver, HostProbeOutcome, SocketTcpProbe, TcpProbe;
 export 'src/host/route_checks.dart';
 export 'src/llm/llm_errors.dart';
 export 'src/llm/llm_proxy.dart';
