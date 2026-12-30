@@ -132,6 +132,34 @@ void main() {
       },
     );
 
+    test('logs an outage once, and nothing for one dead host', () async {
+      final reachableHosts = <String>{'lan'};
+      final resolver = BackendHostResolver(
+        candidates: ['lan', 'tailscale'],
+        probePort: 3005,
+        probe: _FakeProbe(reachableHosts),
+      );
+      appLogBuffer.clear();
+      Future<List<String>> loggedAfterProbing() async {
+        await resolver.refineByTcpProbe();
+        await resolver.refineByTcpProbe();
+        return [for (final entry in appLogBuffer.entries) entry.formattedText];
+      }
+
+      expect(await loggedAfterProbing(), isEmpty);
+
+      reachableHosts.clear();
+      final List<String> duringOutage = await loggedAfterProbing();
+      expect(duringOutage, hasLength(1));
+      expect(duringOutage.single, contains('WARN'));
+      expect(duringOutage.single, contains('No candidate reachable'));
+
+      reachableHosts.add('lan');
+      final List<String> afterOutage = await loggedAfterProbing();
+      expect(afterOutage, hasLength(2));
+      expect(afterOutage.last, contains('answers on port 3005 again'));
+    });
+
     test('keeps a manually picked route while it answers', () async {
       final reachableHosts = {'lan', 'tailscale'};
       final resolver = BackendHostResolver(
@@ -464,7 +492,9 @@ void main() {
         });
         final uploader = PostgrestCrudUploader(
           postgrestUrl: 'http://host:3000',
-          conflictColumns: const {'recipe_ingredients': 'recipe_id,ingredient_id'},
+          conflictColumns: const {
+            'recipe_ingredients': 'recipe_id,ingredient_id',
+          },
         );
 
         await uploader.upload(

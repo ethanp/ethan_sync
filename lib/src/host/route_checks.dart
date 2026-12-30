@@ -21,6 +21,9 @@ class const HostCandidateHealth({
   required final String host,
   required final DateTime checkedAt,
   required final Duration? latency,
+
+  /// What the connect failed with, when it said.
+  final Object? failure,
 }) {
   bool get reachable => latency != null;
 }

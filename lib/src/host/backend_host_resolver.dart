@@ -20,9 +20,11 @@ class const HostProbeOutcome({
 /// Checks whether a TCP port on a host accepts connections. Injectable so the
 /// resolver can be exercised without real sockets in tests.
 abstract class const TcpProbe() {
+  /// May throw why [host] could not be reached.
   Future<bool> isReachable(String host, int port, Duration timeout);
 
   /// Times one [isReachable] check. A probe that throws counts as no answer.
+  /// Logs nothing: one host not answering is expected while another does.
   Future<HostCandidateHealth> probeHost({
     required String host,
     required int port,
@@ -30,15 +32,17 @@ abstract class const TcpProbe() {
   }) async {
     final stopwatch = Stopwatch()..start();
     bool answered = false;
+    Object? failure;
     try {
       answered = await isReachable(host, port, timeout);
     } catch (error) {
-      _log.warn('Checking $host:$port failed: $error');
+      failure = error;
     }
     return HostCandidateHealth(
       host: host,
       checkedAt: DateTime.now(),
       latency: answered ? stopwatch.elapsed : null,
+      failure: failure,
     );
   }
 }
@@ -47,14 +51,9 @@ abstract class const TcpProbe() {
 class const SocketTcpProbe() extends TcpProbe {
   @override
   Future<bool> isReachable(String host, int port, Duration timeout) async {
-    try {
-      final socket = await Socket.connect(host, port, timeout: timeout);
-      socket.destroy();
-      return true;
-    } on SocketException catch (socketException) {
-      _log.log('$host:$port not reachable: $socketException');
-      return false;
-    }
+    final socket = await Socket.connect(host, port, timeout: timeout);
+    socket.destroy();
+    return true;
   }
 }
 
@@ -87,6 +86,10 @@ class BackendHostResolver({
   String _currentHost = candidates.first;
   String? _manuallyPickedHost;
   Future<HostProbeOutcome>? _probeInFlight;
+
+  /// Set from a pass that no candidate answers until one does, so that an outage
+  /// is logged when it begins and ends, not on every probe of it.
+  bool _isInOutage = false;
 
   String get currentHost => _currentHost;
 
@@ -127,6 +130,10 @@ class BackendHostResolver({
     for (final MapEntry(key: candidate, value: health)
         in healthByHost.entries) {
       if (!(await health).reachable) continue;
+      if (_isInOutage) {
+        _isInOutage = false;
+        _log.log('$candidate answers on port $_probePort again');
+      }
       if (candidate != _currentHost) {
         _log.log('Probe selected $candidate');
         _emit(candidate);
@@ -137,9 +144,17 @@ class BackendHostResolver({
       );
     }
 
-    _log.warn(
-      'No candidate reachable on port $_probePort; staying on $_currentHost',
-    );
+    if (!_isInOutage) {
+      _isInOutage = true;
+      final failures = [
+        for (final health in await Future.wait(healthByHost.values))
+          '${health.host}: ${health.failure ?? 'no answer'}',
+      ];
+      _log.warn(
+        'No candidate reachable on port $_probePort; staying on $_currentHost '
+        '(${failures.join('; ')})',
+      );
+    }
     return const HostProbeOutcome(hostChanged: false, anyHostReachable: false);
   }
 
