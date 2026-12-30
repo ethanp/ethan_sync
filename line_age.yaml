@@ -1,0 +1,30 @@
+# What Line age in Workbench counts in this repo, by what the code is for.
+# Only the paths listed here count, and each file goes to the first match.
+user_code:
+  Tests:
+    - test
+  Reach the home server:
+    - lib/src/connection
+    - lib/src/host
+    - lib/src/config
+  Upload local changes:
+    - lib/src/upload
+  Local database:
+    - lib/src/database
+    - lib/powersync_upsert.dart
+    - scripts/export_real_data_snapshot.sh
+  Show sync status:
+    - lib/src/status
+    - lib/src/ui
+  Send feedback:
+    - lib/src/feedback
+  Let Claude Code use an app:
+    - lib/src/agent_api
+    - scripts/agent_api_mcp.mjs
+    - scripts/stdio_mcp.mjs
+    - scripts/check_mcp_servers.mjs
+  Ask an LLM:
+    - lib/src/llm
+  Everything else:
+    - lib
+    - scripts

@@ -1,0 +1,87 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:powersync/powersync.dart';
+import 'package:powersync/sqlite_async.dart';
+
+/// The app's real rows, exported from the home-server Postgres by
+/// `ethan_sync/scripts/export_real_data_snapshot.sh` into `<app>/.real_data/`.
+///
+/// [openWith] loads them into a throwaway SQLite database shaped by the app's
+/// PowerSync [Schema], so DAOs that take a [SqliteConnection] read real data
+/// in host `flutter test` runs exactly as they read the phone's database.
+class RealDataSnapshot(final Directory snapshotDirectory) {
+  /// The snapshot of the package that `flutter test` is running in.
+  factory ofPackageUnderTest() =>
+      RealDataSnapshot(Directory(p.join(Directory.current.path, '.real_data')));
+
+  /// Pass as a test's `skip:` so real-data tests skip until exported.
+  String? get skipReasonUntilExported =>
+      File(p.join(snapshotDirectory.path, 'exported_at')).existsSync()
+      ? null
+      : 'No real-data snapshot in ${snapshotDirectory.path}. Export one with '
+            '../ethan_sync/scripts/export_real_data_snapshot.sh';
+
+  DateTime get exportedAt => DateTime.parse(
+    File(p.join(snapshotDirectory.path, 'exported_at'))
+        .readAsStringSync()
+        .trim(),
+  );
+
+  /// Tables in [schema] without an exported file stay empty.
+  /// Close the returned database when the test is done.
+  Future<SqliteDatabase> openWith(Schema schema) async {
+    final scratchDirectory = await Directory.systemTemp.createTemp(
+      'real_data_',
+    );
+    final sqlite = SqliteDatabase(
+      path: p.join(scratchDirectory.path, 'real_data.sqlite'),
+    );
+    await sqlite.writeTransaction((transaction) async {
+      for (final table in schema.tables) {
+        await transaction.execute(_createTableSql(table));
+        for (final exportedRow in _exportedRows(table)) {
+          await transaction.execute(
+            'INSERT INTO ${table.viewName} (id, '
+            '${table.columns.map((column) => column.name).join(', ')}) '
+            'VALUES (?${', ?' * table.columns.length})',
+            [
+              exportedRow['id']?.toString(),
+              ...table.columns.map(
+                (column) =>
+                    _asLocalValue(exportedRow[column.name], column.type),
+              ),
+            ],
+          );
+        }
+      }
+    });
+    return sqlite;
+  }
+
+  String _createTableSql(Table table) =>
+      'CREATE TABLE ${table.viewName} (id TEXT PRIMARY KEY'
+      '${table.columns.map((column) => ', ${column.name} ${column.type.sqlite}').join()})';
+
+  List<Map<String, Object?>> _exportedRows(Table table) {
+    final exportFile = File(
+      p.join(snapshotDirectory.path, '${table.name}.json'),
+    );
+    if (!exportFile.existsSync()) return const [];
+    return (jsonDecode(exportFile.readAsStringSync()) as List)
+        .cast<Map<String, Object?>>();
+  }
+
+  /// Postgres columns typed tighter than the local schema arrive as JSON
+  /// values; PowerSync stores them as text or 0/1 integers.
+  Object? _asLocalValue(Object? exportedValue, ColumnType columnType) =>
+      switch ((exportedValue, columnType)) {
+        (null, _) => null,
+        (final bool flag, _) => flag ? 1 : 0,
+        (final Map<String, Object?> jsonObject, _) => jsonEncode(jsonObject),
+        (final List<Object?> jsonList, _) => jsonEncode(jsonList),
+        (final num number, ColumnType.text) => number.toString(),
+        _ => exportedValue,
+      };
+}
