@@ -6,6 +6,7 @@
 # Usage (from the app folder, e.g. Flutter/health):
 #   ../ethan_sync/scripts/export_real_data_snapshot.sh [table ...]
 # With no tables, every table in the app database's public schema is exported.
+# Naming tables keeps the files of the others.
 #
 # REMOTE_HOST is the server's ssh destination (user@host). When unset, it comes
 # from infra/lib/remote-host.sh in the workspace. Your ssh config or default key
@@ -83,10 +84,15 @@ ORDER BY table_name
 SQL
 )
 
-rm -f "$snapshot_dir"/*.json
+# A full export also drops tables the database no longer has. Named tables
+# replace only their own files.
+[[ $# -gt 0 ]] || rm -f "$snapshot_dir"/*.json
 echo "Exporting $app_database from the home server into $snapshot_dir"
 printf '%s\n' "$export_sql" |
   ssh "$REMOTE_HOST" \
     "docker compose -p infra exec -T postgres psql -q -At -v ON_ERROR_STOP=1 -U $app_role -d $app_database" |
   awk -F'\t' -v dir="$snapshot_dir" '{ print $2 > (dir "/" $1 ".json"); print "  " $1 }'
-date -u +%Y-%m-%dT%H:%M:%SZ > "$snapshot_dir/exported_at"
+# The age of the oldest rows, so named tables leave a full export's time.
+if [[ $# -eq 0 || ! -f "$snapshot_dir/exported_at" ]]; then
+  date -u +%Y-%m-%dT%H:%M:%SZ > "$snapshot_dir/exported_at"
+fi
