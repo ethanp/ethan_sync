@@ -4,11 +4,12 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:powersync/powersync.dart';
 import 'package:powersync/sqlite_async.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 /// The app's real rows, exported from the home-server Postgres by
 /// `ethan_sync/scripts/export_real_data_snapshot.sh` into `<app>/.real_data/`.
 ///
-/// [openWith] loads them into a throwaway SQLite database shaped by the app's
+/// [openWith] loads them into an in-memory SQLite database shaped by the app's
 /// PowerSync [Schema], so DAOs that take a [SqliteConnection] read real data
 /// in host `flutter test` runs exactly as they read the phone's database.
 class RealDataSnapshot(final Directory snapshotDirectory) {
@@ -30,31 +31,30 @@ class RealDataSnapshot(final Directory snapshotDirectory) {
   );
 
   /// Tables in [schema] without an exported file stay empty.
-  /// Close the returned database when the test is done.
+  /// Close the returned database when the test is done. It lives in memory, so
+  /// no copy of the rows is left on disk, also when a test run is killed.
   Future<SqliteDatabase> openWith(Schema schema) async {
-    final scratchDirectory = await Directory.systemTemp.createTemp(
-      'real_data_',
-    );
-    final sqlite = SqliteDatabase(
-      path: p.join(scratchDirectory.path, 'real_data.sqlite'),
+    final sqlite = SqliteDatabase.singleConnection(
+      SqliteConnection.synchronousWrapper(sqlite3.openInMemory()),
     );
     await sqlite.writeTransaction((transaction) async {
       for (final table in schema.tables) {
         await transaction.execute(_createTableSql(table));
-        for (final exportedRow in _exportedRows(table)) {
-          await transaction.execute(
-            'INSERT INTO ${table.viewName} (id, '
-            '${table.columns.map((column) => column.name).join(', ')}) '
-            'VALUES (?${', ?' * table.columns.length})',
-            [
-              exportedRow['id']?.toString(),
-              ...table.columns.map(
-                (column) =>
-                    _asLocalValue(exportedRow[column.name], column.type),
-              ),
-            ],
-          );
-        }
+        await transaction.executeBatch(
+          'INSERT INTO ${table.viewName} (id, '
+          '${table.columns.map((column) => column.name).join(', ')}) '
+          'VALUES (?${', ?' * table.columns.length})',
+          [
+            for (final exportedRow in _exportedRows(table))
+              [
+                exportedRow['id']?.toString(),
+                ...table.columns.map(
+                  (column) =>
+                      _asLocalValue(exportedRow[column.name], column.type),
+                ),
+              ],
+          ],
+        );
       }
     });
     return sqlite;
