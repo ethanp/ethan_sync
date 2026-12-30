@@ -14,6 +14,7 @@ export 'src/connection/powersync_jwt.dart';
 export 'src/connection/sync_lifecycle.dart';
 export 'src/connection/unreachable_backend.dart';
 export 'src/database/powersync_database_manager.dart';
+export 'src/database/powersync_soft_delete.dart';
 export 'src/database/powersync_upsert.dart';
 export 'src/database/purge_foreign_crud.dart';
 export 'src/database/real_data_snapshot.dart';
