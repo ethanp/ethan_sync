@@ -3,6 +3,8 @@ library;
 
 export 'src/agent_api/agent_api_json.dart';
 export 'src/agent_api/agent_api_server.dart';
+export 'src/agent_api/agent_field.dart';
+export 'src/agent_api/agent_value.dart';
 export 'src/app/synced_app_launch.dart';
 export 'src/config/dotenv_sync_bootstrap.dart';
 export 'src/config/sync_config.dart';
