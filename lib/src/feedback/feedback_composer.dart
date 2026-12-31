@@ -43,6 +43,7 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
       widget.startsWithScreenshot && widget.screenshot != null;
   FeedbackMarkup _markup = const FeedbackMarkup();
   bool _designFirst = false;
+  bool _urgent = false;
   bool _isSending = false;
   bool _isWaitingForServer = false;
   String? _failure;
@@ -80,6 +81,7 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
               '${defaultTargetPlatform.name} '
               '${screenSize.width.round()}x${screenSize.height.round()}',
           designFirst: _designFirst,
+          urgent: _urgent,
           screenshotPng: picture?.png,
           markedScreenshotPng: picture?.markedPng,
           screenshotMarkup: picture?.markupJson,
@@ -213,6 +215,7 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
       ],
       ELayout.vSpace.sm,
       _designFirstChoice(),
+      _urgentChoice(),
     ],
   );
 
@@ -221,6 +224,13 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
     caption: 'Pick one of five designs, then approve the build.',
     isChosen: _designFirst,
     onToggled: () => setState(() => _designFirst = !_designFirst),
+  );
+
+  Widget _urgentChoice() => _choice(
+    label: 'Urgent',
+    caption: 'Goes first and ships on its own release train.',
+    isChosen: _urgent,
+    onToggled: () => setState(() => _urgent = !_urgent),
   );
 
   /// A phone's tall picture fits beside the message; a window's wide one would

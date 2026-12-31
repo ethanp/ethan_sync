@@ -32,6 +32,10 @@ class const AppFeedback({
   /// Whether the user wants to pick from several designs before anything is
   /// built, and to approve the build before it ships.
   final bool designFirst = false,
+
+  /// Whether it goes ahead of all else: it takes a work slot at once and ships
+  /// on a release train of its own.
+  final bool urgent = false,
 }) implements OutgoingFeedback {
   factory now({
     required String message,
@@ -41,6 +45,7 @@ class const AppFeedback({
     Map<String, dynamic>? screenshotMarkup,
     List<MarkedUpScreenshot> pictures = const [],
     bool designFirst = false,
+    bool urgent = false,
   }) => AppFeedback(
     id: uuid.v4(),
     message: message,
@@ -51,6 +56,7 @@ class const AppFeedback({
     screenshotMarkup: screenshotMarkup,
     pictures: pictures,
     designFirst: designFirst,
+    urgent: urgent,
   );
 
   factory fromJson(Map<String, dynamic> json) {
@@ -73,6 +79,7 @@ class const AppFeedback({
           MarkedUpScreenshot.fromJson(picture as Map<String, dynamic>),
       ],
       designFirst: json['designFirst'] as bool? ?? false,
+      urgent: json['urgent'] as bool? ?? false,
     );
   }
 
@@ -93,5 +100,6 @@ class const AppFeedback({
     if (pictures.isNotEmpty)
       'pictures': [for (final picture in pictures) picture.toJson()],
     if (designFirst) 'designFirst': true,
+    if (urgent) 'urgent': true,
   };
 }
