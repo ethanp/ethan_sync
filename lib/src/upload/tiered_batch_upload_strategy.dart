@@ -1,6 +1,6 @@
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 import 'package:http/http.dart' as http;
-import 'package:powersync/powersync.dart';
+import 'package:powersync_core/powersync_core.dart';
 
 import 'postgrest_crud_uploader.dart';
 import 'upload_strategy.dart';

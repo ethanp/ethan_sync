@@ -16,7 +16,9 @@ dependencies:
     path: ../ethan_ui
 
   flutter_riverpod: ^3.0.0
+  riverpod: ^3.0.0
   powersync: '>=1.16.0 <2.0.0'
+  powersync_core: ^1.6.2
   sqlite3: ^2.4.0
   http: ^1.2.0
   crypto: ^3.0.0

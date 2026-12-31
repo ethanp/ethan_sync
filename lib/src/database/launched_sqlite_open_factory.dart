@@ -1,9 +1,9 @@
 import 'dart:ffi';
 
-import 'package:powersync/powersync.dart';
-import 'package:powersync/sqlite3_common.dart';
-import 'package:powersync/sqlite3_open.dart' as sqlite_open;
-import 'package:powersync/sqlite_async.dart';
+import 'package:powersync_core/powersync_core.dart';
+import 'package:powersync_core/sqlite3_common.dart';
+import 'package:powersync_core/sqlite3_open.dart' as sqlite_open;
+import 'package:powersync_core/sqlite_async.dart';
 
 /// Opens each connection of a Mac app with the SQLite the app was launched
 /// with.

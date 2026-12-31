@@ -6,8 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:powersync/powersync.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../connection/powersync_jwt.dart';
-import '../host/backend_endpoints.dart';
+import 'home_server_env.dart';
 import 'sync_config.dart';
 
 /// Dotenv-backed helpers for the common SyncConfig shape Ethan's apps share.
@@ -23,52 +22,6 @@ abstract final class DotEnvSyncBootstrap() {
   /// talks to its own backend sets the host keys in its `.env`.
   static Future<void> loadEnv() =>
       loadAppDotEnv(defaultsFileName: homeServerEnvAsset);
-
-  static String jwtSecret() =>
-      dotenv.env['POWERSYNC_JWT_SECRET'].trimmedOrEmpty;
-
-  /// The feedback service's password; empty when unset.
-  static String feedbackPassword() =>
-      dotenv.env['FEEDBACK_PASSWORD'].trimmedOrEmpty;
-
-  /// True when JWT secret and at least one of LAN / Tailscale host are set.
-  static bool isConfigured() => jwtSecret().isNotEmpty && _hasHost();
-
-  static bool isFeedbackConfigured() =>
-      feedbackPassword().isNotEmpty && _hasHost();
-
-  static bool _hasHost() {
-    final lan = dotenv.env['SERVER_HOST_LAN'].trimmedOrEmpty;
-    final tailscale = dotenv.env['SERVER_HOST_TAILSCALE'].trimmedOrEmpty;
-    return lan.isNotEmpty || tailscale.isNotEmpty;
-  }
-
-  static List<String> hostCandidates() {
-    final lan = dotenv.env['SERVER_HOST_LAN']?.trim();
-    final tailscale = dotenv.env['SERVER_HOST_TAILSCALE']?.trim();
-    final candidates = [
-      if (lan != null && lan.isNotEmpty) lan,
-      if (tailscale != null && tailscale.isNotEmpty && tailscale != lan)
-        tailscale,
-    ];
-    if (candidates.isEmpty) {
-      throw StateError(
-        'No SERVER_HOST_LAN or SERVER_HOST_TAILSCALE in '
-        'ethan_sync/home_server.env',
-      );
-    }
-    return candidates;
-  }
-
-  static Map<String, String> hostLabels() {
-    final lan = dotenv.env['SERVER_HOST_LAN']?.trim();
-    final tailscale = dotenv.env['SERVER_HOST_TAILSCALE']?.trim();
-    return {
-      if (lan != null && lan.isNotEmpty) lan: 'Home LAN',
-      if (tailscale != null && tailscale.isNotEmpty && tailscale != lan)
-        tailscale: 'Tailscale',
-    };
-  }
 
   static Future<String> resolveDatabasePath(
     SharedPreferences preferences, {
@@ -99,16 +52,9 @@ abstract final class DotEnvSyncBootstrap() {
     return supportDirectory;
   }
 
-  static Future<void> requireJwtSecret(PowerSyncDatabase database) async {
-    if (jwtSecret().isEmpty) {
-      throw StateError('Missing POWERSYNC_JWT_SECRET in .env');
-    }
-  }
-
-  /// Builds the standard LAN/Tailscale + JWT + cached DB path [SyncConfig].
+  /// [HomeServerEnv.syncConfig] with a cached DB path.
   ///
   /// [appName] is snake_case (e.g. `workbench`). Derives:
-  /// - JWT key id: `{app-name}-dev-key`
   /// - DB prefs key / file: `{stem}_powersync_database_path` / `{stem}_powersync.db`
   ///
   /// [localDatabaseStem] defaults to [appName]; pass a different stem only when
@@ -133,24 +79,8 @@ abstract final class DotEnvSyncBootstrap() {
     if (preferences == null && databasePath == null) {
       throw ArgumentError('preferences or databasePath is required');
     }
-    final kebabName = appName.replaceAll('_', '-');
     final stem = localDatabaseStem ?? appName;
-    return SyncConfig(
-      hostResolution: HostResolutionSettings(
-        candidates: hostCandidates(),
-        labels: hostLabels(),
-        probePort: postgrestPort,
-      ),
-      ports: SyncPorts(
-        powersync: powersyncPort,
-        postgrest: postgrestPort,
-        llmProxy: llmProxyPort,
-      ),
-      jwtCredentials: PowerSyncJwtCredentials(
-        secret: jwtSecret(),
-        keyId: '$kebabName-dev-key',
-      ),
-      schema: schema,
+    return HomeServerEnv.syncConfig(
       databasePath:
           databasePath ??
           () => resolveDatabasePath(
@@ -158,9 +88,14 @@ abstract final class DotEnvSyncBootstrap() {
             pathKey: pathKey ?? '${stem}_powersync_database_path',
             fileName: fileName ?? '${stem}_powersync.db',
           ),
+      appName: appName,
+      powersyncPort: powersyncPort,
+      postgrestPort: postgrestPort,
+      schema: schema,
       upload: upload,
       connection: connection,
-      startupHooks: [requireJwtSecret, ...startupHooks],
+      llmProxyPort: llmProxyPort,
+      startupHooks: startupHooks,
       onSyncError: onSyncError,
       openFactory: openFactory,
     );

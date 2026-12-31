@@ -1,12 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:powersync/powersync.dart';
+import 'package:powersync_core/powersync_core.dart';
 
 import 'postgrest_crud_uploader.dart';
 import 'upload_strategy.dart';
 
-/// Progress through a single coalesced upload batch. `null` (on the notifier)
-/// means idle.
+/// Progress through a single coalesced upload batch.
 class const UploadProgress({
   required final int completed,
   required final int totalCrudOperations,
@@ -37,21 +35,17 @@ abstract class const CoalescingUploadObserver() {
 class const _NoopObserver() extends CoalescingUploadObserver;
 
 /// Uploads a [CrudBatch] sequentially after coalescing successive PATCHes to the
-/// same row into one HTTP call, reporting progress through [progress].
+/// same row into one HTTP call, reporting progress as it goes.
 ///
 /// Quick repeated writes (e.g. reorder + toggle on the same row) collapse
 /// into a single PATCH so the network sees one op instead of several. Order is
 /// preserved otherwise; mixed put/patch/delete runs on the same row are left
-/// untouched. Progress is published on [progress] (idle = `null`) so a UI layer
-/// can render an upload bar.
+/// untouched. [onProgress] hears each step of a batch, then null once it is
+/// over, so a UI layer can render an upload bar.
 class CoalescingBatchUploadStrategy({
-  ValueNotifier<UploadProgress?>? progress,
+  final void Function(UploadProgress? uploadProgress)? _onProgress,
   final CoalescingUploadObserver _observer = const _NoopObserver(),
 }) extends CrudBatchUploadStrategy {
-  /// Upload progress for the current batch; `null` when idle.
-  final ValueNotifier<UploadProgress?> progress =
-      progress ?? ValueNotifier<UploadProgress?>(null);
-
   @override
   Future<BatchUploadResult> upload(
     CrudBatch batch,
@@ -63,9 +57,8 @@ class CoalescingBatchUploadStrategy({
       uploadOps: uploadOps,
     );
 
-    progress.value = UploadProgress(
-      completed: 0,
-      totalCrudOperations: uploadOps.length,
+    _onProgress?.call(
+      UploadProgress(completed: 0, totalCrudOperations: uploadOps.length),
     );
 
     final client = http.Client();
@@ -84,15 +77,17 @@ class CoalescingBatchUploadStrategy({
           await _observer.onUploadOperationFailed(op, error, stack);
           rethrow;
         }
-        progress.value = UploadProgress(
-          completed: index + 1,
-          totalCrudOperations: uploadOps.length,
+        _onProgress?.call(
+          UploadProgress(
+            completed: index + 1,
+            totalCrudOperations: uploadOps.length,
+          ),
         );
       }
       return BatchUploadResult(uploaded: uploaded, discarded: discarded);
     } finally {
       client.close();
-      progress.value = null;
+      _onProgress?.call(null);
     }
   }
 

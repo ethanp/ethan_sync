@@ -2,6 +2,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../config/dotenv_sync_bootstrap.dart';
+import '../config/home_server_env.dart';
 import 'feedback_outbox.dart';
 import 'feedback_service.dart';
 import 'picture_clipboard.dart';
@@ -39,8 +40,7 @@ class const EAppWithFeedback({
 
 class _EAppWithFeedbackState() extends State<EAppWithFeedback> {
   final _navigatorKey = GlobalKey<NavigatorState>();
-  late final FeedbackOutbox? _outbox =
-      DotEnvSyncBootstrap.isFeedbackConfigured()
+  late final FeedbackOutbox? _outbox = HomeServerEnv.isFeedbackConfigured()
       ? FeedbackOutbox.inAppSupport(
           widget.feedbackService ??
               FeedbackService.fromEnv(app: widget.displayName.toLowerCase()),

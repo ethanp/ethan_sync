@@ -2,6 +2,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../riverpod/sync_providers.dart';
+import '../riverpod/sync_connection_providers.dart';
 
 const _log = ELogger('SyncLifecycle');
 

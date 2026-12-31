@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:http/http.dart' as http;
 
-import '../config/dotenv_sync_bootstrap.dart';
+import '../config/home_server_env.dart';
 import '../host/backend_host_resolver.dart';
 import 'outgoing_feedback.dart';
 
@@ -46,12 +46,12 @@ class FeedbackService({
 
   factory fromEnv({required String app}) {
     final hostResolver = BackendHostResolver(
-      candidates: DotEnvSyncBootstrap.hostCandidates(),
+      candidates: HomeServerEnv.hostCandidates(),
       probePort: _port,
     );
     return FeedbackService(
       app: app,
-      password: DotEnvSyncBootstrap.feedbackPassword(),
+      password: HomeServerEnv.feedbackPassword(),
       resolveBaseUrl: () async {
         final HostProbeOutcome probe = await hostResolver.refineByTcpProbe();
         if (!probe.anyHostReachable) return null;

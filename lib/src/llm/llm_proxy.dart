@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 import 'package:http/http.dart' as http;
 
-import '../config/dotenv_sync_bootstrap.dart';
+import '../config/home_server_env.dart';
 import '../host/backend_host_resolver.dart';
 import 'llm_errors.dart';
 import 'sse_content_transformer.dart';
@@ -44,11 +44,11 @@ class LlmProxy({
     required String appName,
     Future<String> Function()? resolveBaseUrl,
   }) {
-    final String envAppName = dotenv.env['LLM_APP_NAME'].trimmedOrEmpty;
+    final String envAppName = envStringOr('LLM_APP_NAME', '');
     BackendHostResolver? hostResolver;
     Future<String> probeForBaseUrl() async {
       final BackendHostResolver resolver = hostResolver ??= BackendHostResolver(
-        candidates: DotEnvSyncBootstrap.hostCandidates(),
+        candidates: HomeServerEnv.hostCandidates(),
         probePort: _port,
       );
       await resolver.refineByTcpProbe();
@@ -57,7 +57,7 @@ class LlmProxy({
 
     return LlmProxy(
       appName: envAppName.isEmpty ? appName : envAppName,
-      appSecret: dotenv.env['LLM_APP_SECRET'].trimmedOrEmpty,
+      appSecret: envStringOr('LLM_APP_SECRET', ''),
       resolveBaseUrl: resolveBaseUrl ?? probeForBaseUrl,
       onClose: () => hostResolver?.dispose(),
     );

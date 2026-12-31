@@ -14,6 +14,7 @@ import '../riverpod/sync_providers.dart';
 import '../status/connection_report.dart';
 import '../status/sync_status_details.dart';
 import 'e_sync_route_row.dart';
+import '../riverpod/sync_connection_providers.dart';
 
 /// Whether this device's data is current, and what to do when it is not. Shown
 /// on settings screens and in the dialog behind every sync icon.

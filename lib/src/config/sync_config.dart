@@ -1,4 +1,4 @@
-import 'package:powersync/powersync.dart';
+import 'package:powersync_core/powersync_core.dart';
 
 import '../connection/initial_connect_policy.dart';
 import '../connection/powersync_jwt.dart';

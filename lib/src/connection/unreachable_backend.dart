@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:powersync/powersync.dart';
+import 'package:powersync_core/powersync_core.dart';
 
 const _unreachableBackendPhrases = [
   'Connection refused',

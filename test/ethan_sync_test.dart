@@ -335,7 +335,10 @@ void main() {
 
   group('CoalescingBatchUploadStrategy', () {
     test('merges successive PATCHes to the same row into one upload', () async {
-      final strategy = CoalescingBatchUploadStrategy();
+      final progressHeard = <UploadProgress?>[];
+      final strategy = CoalescingBatchUploadStrategy(
+        onProgress: progressHeard.add,
+      );
       final uploader = _RecordingUploader();
       final batch = _batch([
         _entry(1, UpdateType.patch, 't', 'id1', {'a': 1}),
@@ -349,7 +352,7 @@ void main() {
       final merged = uploader.recorded.firstWhere((op) => op.id == 'id1');
       expect(merged.opData, {'a': 1, 'b': 2});
       expect(uploadOutcome.uploaded, 2);
-      expect(strategy.progress.value, isNull);
+      expect(progressHeard.last, isNull);
     });
   });
 

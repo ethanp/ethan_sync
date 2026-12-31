@@ -1,10 +1,9 @@
 import 'dart:io';
 
-import 'package:ethan_utils/ethan_utils.dart';
-import 'package:flutter/foundation.dart';
+import 'package:ethan_utils/headless.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
-import 'package:powersync/powersync.dart';
+import 'package:powersync_core/powersync_core.dart';
 
 import 'launched_sqlite_open_factory.dart';
 import 'purge_foreign_crud.dart';
@@ -112,7 +111,7 @@ class PowerSyncDatabaseManager._(
   static Logger _loggerThatRewritesSdkJargon(Level? level) {
     final internal = ELogger('PowerSync');
     final logger = Logger.detached('PowerSync')
-      ..level = level ?? (kDebugMode ? Level.INFO : Level.WARNING);
+      ..level = level ?? (isDebugBuild ? Level.INFO : Level.WARNING);
     logger.onRecord.listen((record) {
       final plainEnglish = rewritePowerSyncSdkJargon(record.message);
       if (record.level >= Level.SEVERE) {

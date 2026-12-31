@@ -1,4 +1,4 @@
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 
 /// How quickly a backend host answers a TCP connect.
 enum RouteSpeed() {

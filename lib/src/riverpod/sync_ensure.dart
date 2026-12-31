@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'sync_providers.dart';
+import '../riverpod/sync_connection_providers.dart';
 
 /// Deep entry for "make sync healthy": probe hosts, pick a reachable one, and
 /// connect when needed. UI observes status; it does not orchestrate these steps.

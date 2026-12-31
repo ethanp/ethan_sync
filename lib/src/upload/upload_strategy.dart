@@ -1,4 +1,4 @@
-import 'package:powersync/powersync.dart';
+import 'package:powersync_core/powersync_core.dart';
 
 import 'postgrest_crud_uploader.dart';
 

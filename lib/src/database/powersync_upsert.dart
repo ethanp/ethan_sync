@@ -1,4 +1,4 @@
-import 'package:powersync/sqlite_async.dart';
+import 'package:powersync_core/sqlite_async.dart';
 import 'package:sqlite3/common.dart';
 
 extension PowerSyncUpsert on SqliteConnection {

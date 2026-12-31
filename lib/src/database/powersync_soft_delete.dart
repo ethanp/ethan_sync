@@ -1,4 +1,4 @@
-import 'package:powersync/sqlite_async.dart';
+import 'package:powersync_core/sqlite_async.dart';
 
 /// Removal that keeps the row and sets `is_deleted`, so it reaches every
 /// device. The table needs `is_deleted` and `updated_at` columns, and its reads

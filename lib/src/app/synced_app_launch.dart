@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/dotenv_sync_bootstrap.dart';
+import '../config/home_server_env.dart';
 import '../config/sync_config.dart';
 import '../connection/sync_lifecycle.dart';
 import '../connection/unreachable_backend.dart';
 import '../feedback/e_app_with_feedback.dart';
 import '../riverpod/sync_providers.dart';
+import '../riverpod/sync_connection_providers.dart';
 
 /// Launches an app built on ethan_sync.
 ///
@@ -53,7 +55,7 @@ class const SyncedAppLaunch({
 
   Future<void> _bootstrap() async {
     await DotEnvSyncBootstrap.loadEnv();
-    final bool syncConfigured = DotEnvSyncBootstrap.isConfigured();
+    final bool syncConfigured = HomeServerEnv.isConfigured();
     if (syncRequired && !syncConfigured) {
       throw StateError(
         'Set POWERSYNC_JWT_SECRET in .env and a host in '

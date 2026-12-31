@@ -1,5 +1,5 @@
-import 'package:ethan_utils/ethan_utils.dart';
-import 'package:powersync/powersync.dart';
+import 'package:ethan_utils/headless.dart';
+import 'package:powersync_core/powersync_core.dart';
 
 import '../upload/postgrest_crud_uploader.dart';
 import '../upload/upload_strategy.dart';

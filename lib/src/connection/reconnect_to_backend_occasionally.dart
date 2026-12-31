@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 
 const _log = ELogger('SyncSchedule');
 

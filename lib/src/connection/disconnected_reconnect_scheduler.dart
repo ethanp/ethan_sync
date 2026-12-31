@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:ethan_utils/ethan_utils.dart';
-import 'package:powersync/powersync.dart';
+import 'package:ethan_utils/headless.dart';
+import 'package:powersync_core/powersync_core.dart';
 
 const _log = ELogger('DisconnectedReconnect');
 
