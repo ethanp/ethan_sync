@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_utils/headless.dart';
 import 'package:powersync_core/powersync_core.dart';
 
@@ -59,7 +60,7 @@ class PowerSyncConnectionController({
 
   /// When the current stretch of trying without a connection began. Null
   /// while connected.
-  DateTime? _disconnectedSince = DateTime.now();
+  DateTime? _disconnectedSince = clock.now();
 
   /// Set by [disconnectForBackground] until [connectAfterResume].
   bool _isBackgrounded = false;
@@ -93,7 +94,7 @@ class PowerSyncConnectionController({
     _statusSubscription = statusStream.listen((status) {
       _disconnectedSince = status.connected
           ? null
-          : _disconnectedSince ?? DateTime.now();
+          : _disconnectedSince ?? clock.now();
       if (status.connected && (status.downloading || status.uploading)) {
         _lastError = null;
       }
@@ -305,7 +306,7 @@ class PowerSyncConnectionController({
   void resume() {
     if (!_isPaused) return;
     _isPaused = false;
-    _disconnectedSince = DateTime.now();
+    _disconnectedSince = clock.now();
     _pausedController.add(false);
     if (!_isBackgrounded) _disconnectedReconnect?.resume();
   }
@@ -325,7 +326,7 @@ class PowerSyncConnectionController({
   Future<void> connectAfterResume() async {
     _isBackgrounded = false;
     if (_isPaused) return;
-    if (!isConnected) _disconnectedSince = DateTime.now();
+    if (!isConnected) _disconnectedSince = clock.now();
     _setBetweenSyncWindows(false);
     _disconnectedReconnect?.resume();
     await recheckHostThenConnect('app resumed');

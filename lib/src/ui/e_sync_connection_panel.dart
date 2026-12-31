@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -117,7 +118,7 @@ class _ESyncConnectionPanelState() extends ConsumerState<ESyncConnectionPanel> {
       isDeviceOnline: ref.watch(isDeviceOnlineProvider).value ?? true,
       disconnectedFor: disconnectedSince == null
           ? Duration.zero
-          : DateTime.now().difference(disconnectedSince),
+          : clock.now().difference(disconnectedSince),
     );
   }
 
@@ -234,7 +235,7 @@ class _ESyncConnectionPanelState() extends ConsumerState<ESyncConnectionPanel> {
     if (routeChecks.isChecking) return 'checking';
     final DateTime? lastCheckedAt = routeChecks.lastCheckedAt;
     if (lastCheckedAt == null) return 'not checked yet';
-    final int secondsAgo = DateTime.now().difference(lastCheckedAt).inSeconds;
+    final int secondsAgo = clock.now().difference(lastCheckedAt).inSeconds;
     if (secondsAgo < _agesRefreshInterval.inSeconds) return 'checked just now';
     if (secondsAgo < 60) return 'checked ${secondsAgo}s ago';
     return 'checked ${lastCheckedAt.relativeTimeAgo()}';
