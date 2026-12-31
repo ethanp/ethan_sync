@@ -257,8 +257,25 @@ void main() {
       await tester.pump();
     }
 
-    /// The screenshot is encoded off the fake clock.
-    Future<void> settleComposer(WidgetTester tester) async {
+    /// Pictures are encoded and decoded off the fake clock, taking longer the
+    /// busier the machine is, so this waits for what they lead to. A wait that
+    /// never ends is stopped by the test's own time limit.
+    Future<void> pumpUntil(WidgetTester tester, bool Function() isDone) async {
+      while (!isDone()) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> pumpUntilFound(WidgetTester tester, Finder finder) =>
+        pumpUntil(tester, () => finder.evaluate().isNotEmpty);
+
+    /// For a touch that must not open the composer: there is nothing to wait
+    /// for, only time in which it would have opened.
+    Future<void> giveComposerTimeToOpen(WidgetTester tester) async {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 300)),
       );
@@ -283,7 +300,6 @@ void main() {
       for (final finger in fingers) {
         await finger.up();
       }
-      await settleComposer(tester);
     }
 
     Future<void> pressShortcut(WidgetTester tester) async {
@@ -292,7 +308,6 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-      await settleComposer(tester);
     }
 
     Future<void> writePng(WidgetTester tester, String name) async {
@@ -323,6 +338,7 @@ void main() {
     ) async {
       await show(tester, EScreenFixture.ethansIphone);
       await holdThreeFingers(tester);
+      await pumpUntilFound(tester, find.byType(FeedbackComposer));
 
       expect(find.byType(FeedbackComposer), findsOneWidget);
       expect(tapsUnderneath, isEmpty);
@@ -383,6 +399,7 @@ void main() {
         screen == macWindow
             ? await pressShortcut(tester)
             : await holdThreeFingers(tester);
+        await pumpUntilFound(tester, find.byType(FeedbackComposer));
         await tester.tap(find.text('Mark up'));
         await tester.pumpAndSettle();
         expect(find.byType(FeedbackMarkupEditor), findsOneWidget);
@@ -421,10 +438,7 @@ void main() {
         await tester.pumpAndSettle();
         await writePng(tester, 'composer_marked_$name');
         await tester.tap(find.text('Send'));
-        // Each step of drawing the sent pictures finishes off the fake clock.
-        for (var step = 0; step < 20 && outbox.sent.isEmpty; step++) {
-          await settleComposer(tester);
-        }
+        await pumpUntil(tester, () => outbox.sent.isNotEmpty);
         await tester.pumpAndSettle();
 
         final AppFeedback feedback = outbox.sent.single;
@@ -448,6 +462,7 @@ void main() {
     testWidgets('feedback can ask for designs first', (tester) async {
       await show(tester, EScreenFixture.ethansIphone);
       await holdThreeFingers(tester);
+      await pumpUntilFound(tester, find.byType(FeedbackComposer));
       await tester.enterText(find.byType(TextField), 'Plan a week at a time');
       await tester.tap(find.text('Design first'));
       await tester.pumpAndSettle();
@@ -466,7 +481,7 @@ void main() {
       await show(tester, macWindow, topBar: const EAppHeader(title: 'Today'));
       await writePng(tester, 'header_feedback_button_mac');
       await tester.tap(find.text('Feedback'));
-      await settleComposer(tester);
+      await pumpUntilFound(tester, find.text('Feedback on Workouts'));
       expect(find.text('Feedback on Workouts'), findsOneWidget);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -510,13 +525,6 @@ void main() {
           return png!.buffer.asUint8List();
         }))!;
 
-    /// Pictures are decoded off the fake clock.
-    Future<void> settlePictures(WidgetTester tester) async {
-      for (var pass = 0; pass < 4; pass++) {
-        await settleComposer(tester);
-      }
-    }
-
     Future<void> composeWithClipboard(
       WidgetTester tester,
       EScreenFixture screen,
@@ -531,17 +539,23 @@ void main() {
       SendFeedbackAnywhere.composerOpenerOf(
         tester.element(find.text('Today')),
       )!();
-      await settlePictures(tester);
+      await pumpUntilFound(tester, find.byType(FeedbackComposer));
     }
 
     Future<void> pressPaste(WidgetTester tester) async {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-      await settlePictures(tester);
+      await tester.pump();
     }
 
     void copyText(WidgetTester tester, String text) {
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
         (call) async => switch (call.method) {
@@ -561,11 +575,14 @@ void main() {
 
       copyText(tester, 'A rest timer. ');
       await pressPaste(tester);
+      await pumpUntilFound(tester, find.text('A rest timer. '));
       expect(find.text('A rest timer. '), findsOneWidget);
 
       clipboard.copy(await drawnPicture(tester, const Color(0xFFE8613C)));
       await pressPaste(tester);
+      await pumpUntilFound(tester, find.byTooltip('Remove picture 1'));
       await pressPaste(tester);
+      await pumpUntilFound(tester, find.byTooltip('Remove picture 2'));
       expect(find.byTooltip('Remove picture 2'), findsOneWidget);
       expect(find.text('A rest timer. '), findsOneWidget, reason: 'no text');
 
@@ -594,12 +611,11 @@ void main() {
       await composeWithClipboard(tester, macWindow, clipboard);
       clipboard.copy(await drawnPicture(tester, const Color(0xFF4CC3A0)));
       await tester.pump(const Duration(seconds: 1));
-      await settlePictures(tester);
       expect(find.text('Picture on the clipboard'), findsOneWidget);
       expect(find.text('Or press Cmd+V'), findsOneWidget);
 
       await tester.tap(find.text('Add'));
-      await settlePictures(tester);
+      await pumpUntilFound(tester, find.byTooltip('Remove picture 1'));
       await tester.pump(const Duration(seconds: 2));
       expect(find.text('Picture on the clipboard'), findsNothing);
       expect(find.byTooltip('Remove picture 1'), findsOneWidget);
@@ -611,11 +627,14 @@ void main() {
       );
       clipboard.copy(await drawnPicture(tester, const Color(0xFFE8613C)));
       await tester.pump(const Duration(seconds: 1));
-      await settlePictures(tester);
       await writePng(tester, 'composer_picture_offer_mac');
 
       for (var added = 1; added < OutgoingFeedback.maxPictures; added++) {
         await pressPaste(tester);
+        await pumpUntilFound(
+          tester,
+          find.byTooltip('Remove picture ${added + 1}'),
+        );
       }
       expect(find.text('Picture on the clipboard'), findsNothing);
       await pressPaste(tester);
@@ -646,7 +665,7 @@ void main() {
       await tester.pumpAndSettle();
       await writePng(tester, 'composer_picture_menu_iphone');
       await tester.tap(find.text('Paste'));
-      await settlePictures(tester);
+      await pumpUntilFound(tester, find.byTooltip('Remove picture 1'));
       expect(clipboard.reads, 1);
       expect(find.byTooltip('Remove picture 1'), findsOneWidget);
       await writePng(tester, 'composer_picture_pasted_iphone');
@@ -663,7 +682,7 @@ void main() {
         clipboard,
       );
       await tester.tap(find.text('Add'));
-      await settlePictures(tester);
+      await tester.pump();
       expect(find.byTooltip('Remove picture 1'), findsNothing);
       expect(find.text('Add'), findsOneWidget);
       debugDefaultTargetPlatformOverride = null;
@@ -690,7 +709,7 @@ void main() {
       for (final finger in touch) {
         await finger.up();
       }
-      await settleComposer(tester);
+      await giveComposerTimeToOpen(tester);
 
       expect(find.byType(FeedbackComposer), findsNothing);
       debugDefaultTargetPlatformOverride = null;
@@ -699,6 +718,7 @@ void main() {
     testWidgets('cannot be opened past the PIN pad', (tester) async {
       await show(tester, EScreenFixture.ethansIphone, unlockPin: '1234');
       await holdThreeFingers(tester);
+      await giveComposerTimeToOpen(tester);
       expect(find.byType(FeedbackComposer), findsNothing);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -708,6 +728,7 @@ void main() {
     ) async {
       await show(tester, macWindow, startsWithScreenshot: false);
       await pressShortcut(tester);
+      await pumpUntilFound(tester, find.byType(FeedbackComposer));
       await tester.enterText(find.byType(TextField), 'Sort by date');
       await tester.pump();
       await tester.tap(find.text('Send'));
@@ -715,6 +736,7 @@ void main() {
       expect(outbox.sent.single.screenshotPng, isNull);
 
       await pressShortcut(tester);
+      await pumpUntilFound(tester, find.byType(FeedbackComposer));
       await tester.tap(find.text('Screenshot'));
       await tester.pump();
       await tester.tap(find.text('Send'));
@@ -730,6 +752,7 @@ void main() {
       await show(tester, macWindow);
       expect(outbox.waitingPasses, 1);
       await pressShortcut(tester);
+      await pumpUntilFound(tester, find.byType(FeedbackComposer));
       await tester.enterText(find.byType(TextField), 'Wider columns');
       await tester.pump();
       await writePng(tester, 'composer_mac');
