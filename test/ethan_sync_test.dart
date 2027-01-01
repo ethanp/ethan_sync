@@ -5,6 +5,7 @@ import 'dart:ui' show AppExitResponse;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_sync/src/connection/disconnected_reconnect_scheduler.dart';
@@ -693,7 +694,7 @@ void main() {
 
   group('SyncStatusDetails', () {
     test('summarizes connection, last sync, and upload queue', () {
-      final lastSyncedAt = DateTime.now().subtract(const Duration(minutes: 3));
+      final lastSyncedAt = clock.now().subtract(const Duration(minutes: 3));
       final details = SyncStatusDetails(
         phase: SyncPhase.synced,
         caption: 'Synced 3m ago',

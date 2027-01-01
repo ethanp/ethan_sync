@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_sync/src/status/current_then_changes.dart';
 import 'package:ethan_ui/ethan_ui.dart' show AppError, errorBus;
@@ -90,7 +91,7 @@ void main() {
     await _waitUntil(() => screen.read().connected);
 
     screen.pause();
-    final lastSyncedAt = DateTime.now();
+    final lastSyncedAt = clock.now();
     syncDatabase
       ..report(const SyncStatus(connected: true, downloading: true))
       ..report(

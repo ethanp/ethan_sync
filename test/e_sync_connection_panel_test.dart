@@ -3,6 +3,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:clock/clock.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
@@ -108,7 +109,7 @@ class _Situation({
       ),
       routeChecksProvider.overrideWith(() => _FixedRouteChecks(_routeChecks)),
       disconnectedSinceProvider.overrideWithValue(
-        status.connected ? null : DateTime.now().subtract(disconnectedFor),
+        status.connected ? null : clock.now().subtract(disconnectedFor),
       ),
       isSyncPausedProvider.overrideWith((ref) => Stream.value(isPaused)),
       isDeviceOnlineProvider.overrideWith(
@@ -123,7 +124,7 @@ class _Situation({
 
   RouteChecks get _routeChecks {
     if (!isChecked) return const RouteChecks(candidateCount: 2);
-    final checkedAt = DateTime.now().subtract(const Duration(seconds: 12));
+    final checkedAt = clock.now().subtract(const Duration(seconds: 12));
     return RouteChecks(
       candidateCount: 2,
       healthByHost: {
@@ -143,7 +144,7 @@ class _Situation({
   }
 }
 
-DateTime _ago(Duration duration) => DateTime.now().subtract(duration);
+DateTime _ago(Duration duration) => clock.now().subtract(duration);
 
 SyncStatus _disconnected({
   Duration lastSynced = const Duration(minutes: 24),
