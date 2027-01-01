@@ -134,7 +134,8 @@ class const FeedbackMarkup({
   /// Numbered from 1 in this order.
   final List<FeedbackMark> marks = const [],
 }) {
-  static const _markColor = Color(0xFFFF2D95);
+  /// What the marks and their numbers are drawn in.
+  static const markColor = Color(0xFFFF2D95);
 
   bool get isEmpty => crop == null && marks.isEmpty;
 
@@ -177,10 +178,10 @@ class const FeedbackMarkup({
   void paintMarks(Canvas canvas, Size pixelSize, {required double unit}) {
     final Rect kept = keptRegion(pixelSize);
     final Paint stroke = Paint()
-      ..color = _markColor
+      ..color = markColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2 * unit;
-    final Paint fill = Paint()..color = _markColor;
+    final Paint fill = Paint()..color = markColor;
     for (final (index, mark) in marks.indexed) {
       switch (mark.kind) {
         case FeedbackMarkKind.box:
@@ -216,7 +217,7 @@ class const FeedbackMarkup({
       math.max(kept.left + radius, math.min(spot.dx, kept.right - radius)),
       math.max(kept.top + radius, math.min(spot.dy, kept.bottom - radius)),
     );
-    canvas.drawCircle(center, radius, Paint()..color = _markColor);
+    canvas.drawCircle(center, radius, Paint()..color = markColor);
     final label = TextPainter(
       text: TextSpan(
         text: '$number',
