@@ -98,6 +98,11 @@ class _FeedbackComposerState() extends State<FeedbackComposer> {
     }
     if (!mounted) return;
     if (delivery == FeedbackDelivery.delivered) {
+      // Short, so it is gone before the composer could be opened again.
+      context.textSnackBar(
+        'Feedback sent',
+        duration: const Duration(seconds: 2),
+      );
       Navigator.of(context).pop();
       return;
     }
