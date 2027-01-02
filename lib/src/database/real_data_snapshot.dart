@@ -24,6 +24,22 @@ class RealDataSnapshot(final Directory snapshotDirectory) {
       : 'No real-data snapshot in ${snapshotDirectory.path}. Export one with '
             '../ethan_sync/scripts/export_real_data_snapshot.sh';
 
+  /// Pass as the `skip:` of a test that needs rows of [tableNames]. A snapshot
+  /// exported before a table existed has no file for it, and [openWith] would
+  /// leave that table empty.
+  String? skipReasonUntilTablesExported(List<String> tableNames) {
+    if (skipReasonUntilExported case final String reason) return reason;
+    final List<String> missingTables = [
+      for (final tableName in tableNames)
+        if (!_exportFileOf(tableName).existsSync()) tableName,
+    ];
+    if (missingTables.isEmpty) return null;
+    return 'The real-data snapshot in ${snapshotDirectory.path} has no '
+        '${missingTables.join(', ')}. Export with '
+        '../ethan_sync/scripts/export_real_data_snapshot.sh '
+        '${missingTables.join(' ')}';
+  }
+
   DateTime get exportedAt => DateTime.parse(
     File(p.join(snapshotDirectory.path, 'exported_at'))
         .readAsStringSync()
@@ -64,10 +80,11 @@ class RealDataSnapshot(final Directory snapshotDirectory) {
       'CREATE TABLE ${table.viewName} (id TEXT PRIMARY KEY'
       '${table.columns.map((column) => ', ${column.name} ${column.type.sqlite}').join()})';
 
+  File _exportFileOf(String tableName) =>
+      File(p.join(snapshotDirectory.path, '$tableName.json'));
+
   List<Map<String, Object?>> _exportedRows(Table table) {
-    final exportFile = File(
-      p.join(snapshotDirectory.path, '${table.name}.json'),
-    );
+    final File exportFile = _exportFileOf(table.name);
     if (!exportFile.existsSync()) return const [];
     return (jsonDecode(exportFile.readAsStringSync()) as List)
         .cast<Map<String, Object?>>();
