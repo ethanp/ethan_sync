@@ -29,13 +29,20 @@ export function signAppToken({ secret, appName }) {
 
 /**
  * Reads every table of `appName` and writes none, for another app to keep in
- * its .env instead of this app's secret. It does not expire: it ends when the
- * secret is changed. Without an audience, PowerSync does not take it.
+ * its .env instead of this app's secret. Lasts as `signLastingToken` says.
  */
-export function signReadOnlyToken({ secret, appName, heldBy }) {
+export const signReadOnlyToken = ({ secret, appName, heldBy }) =>
+  signLastingToken({ secret, appName, role: `${appName}_read_only`, heldBy });
+
+/**
+ * May do what `role` may in Postgres, for a client that must not hold this app's
+ * secret. It does not expire: it ends when the secret is changed, or the role is
+ * dropped. Without an audience, PowerSync does not take it.
+ */
+export function signLastingToken({ secret, appName, role, heldBy }) {
   return signedToken({
     secret,
     appName,
-    claims: { sub: heldBy, role: `${appName}_read_only`, iat: Math.floor(Date.now() / 1000) },
+    claims: { sub: heldBy, role, iat: Math.floor(Date.now() / 1000) },
   });
 }
