@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:http/http.dart' as http;
 import 'package:riverpod/riverpod.dart';
 
 import '../config/sync_config.dart';
 import '../connection/configurable_connector.dart';
+import '../connection/postgrest_client.dart';
 import '../connection/powersync_connection_controller.dart';
 import '../database/powersync_database_manager.dart';
 import '../host/backend_endpoints.dart';
@@ -73,6 +75,17 @@ final backendEndpointsProvider = Provider<BackendEndpoints>((ref) {
   return BackendEndpoints(host: host, ports: ports);
 });
 
+/// Signed in to the app's own PostgREST, at [BackendEndpoints.postgrestUrl],
+/// for requests the app makes besides syncing.
+final postgrestClientProvider = Provider<PostgrestClient>((ref) {
+  final postgrestClient = PostgrestClient(
+    token: ref.watch(syncConfigProvider).tokenSigner.sign,
+    httpClient: http.Client(),
+  );
+  ref.onDispose(postgrestClient.close);
+  return postgrestClient;
+});
+
 final networkPathMonitorProvider = Provider<NetworkPathMonitor>((ref) {
   final networkPathMonitor = NetworkPathMonitor();
   ref.onDispose(networkPathMonitor.dispose);
@@ -111,6 +124,7 @@ final syncConnectionProvider = FutureProvider<PowerSyncConnectionController>((
       final endpoints = ref.read(backendEndpointsProvider);
       final uploader = PostgrestCrudUploader(
         postgrestUrl: endpoints.postgrestUrl,
+        tokenSigner: config.tokenSigner,
         conflictColumns: config.upload.conflictColumns,
         conflictResolver: config.upload.conflictResolver,
         onError: controller.reportSyncError,
@@ -119,7 +133,7 @@ final syncConnectionProvider = FutureProvider<PowerSyncConnectionController>((
         currentPowersyncUrl: () =>
             ref.read(backendEndpointsProvider).powersyncUrl,
         recheckBackendHost: hostResolver.refineByTcpProbe,
-        credentials: config.jwtCredentials,
+        tokenSigner: config.tokenSigner,
         uploader: uploader,
         uploadStrategy: config.upload.strategy,
         crudBatchLimit: config.upload.crudBatchLimit,

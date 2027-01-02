@@ -38,9 +38,9 @@ ProviderContainer _containerOver(
             probePort: probePort,
           ),
           ports: const SyncPorts(powersync: 1, postgrest: 2, llmProxy: 3),
-          jwtCredentials: const PowerSyncJwtCredentials(
+          tokenSigner: const SyncTokenSigner(
             secret: 'secret',
-            keyId: 'key',
+            appName: 'workouts',
           ),
           schema: const Schema([]),
           databasePath: () async => '',

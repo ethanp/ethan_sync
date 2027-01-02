@@ -23,8 +23,10 @@ import 'support/fake_sync_connection.dart';
 
 /// Records the ops it is asked to upload, without any real HTTP, so strategy
 /// ordering and coalescing can be asserted.
+const _tokenSigner = SyncTokenSigner(secret: 'shh', appName: 'spend_trends');
+
 class _RecordingUploader() extends PostgrestCrudUploader {
-  this : super(postgrestUrl: 'http://test');
+  this : super(postgrestUrl: 'http://test', tokenSigner: _tokenSigner);
 
   final List<CrudEntry> recorded = [];
 
@@ -73,37 +75,45 @@ CrudBatch _batch(List<CrudEntry> crud) => CrudBatch(
 );
 
 void main() {
-  group('PowerSyncJwtCredentials', () {
-    test(
-      'signs a verifiable HS256 token with the configured claims and kid',
-      () {
-        const credentials = PowerSyncJwtCredentials(
-          secret: 'shh',
-          keyId: 'test-key',
-        );
+  group('SyncTokenSigner', () {
+    test('signs a verifiable HS256 token naming its role and key', () {
+      final jwt = JWT.verify(_tokenSigner.sign(), SecretKey('shh'));
 
-        final jwt = JWT.verify(credentials.sign(), SecretKey('shh'));
-
-        expect(jwt.payload['sub'], 'default');
-        expect(jwt.payload['aud'], 'powersync');
-        expect(jwt.header?['kid'], 'test-key');
-        expect(jwt.header?['alg'], 'HS256');
-        expect(
-          (jwt.payload['exp'] as int) - (jwt.payload['iat'] as int),
-          const Duration(hours: 24).inSeconds,
-        );
-      },
-    );
+      expect(jwt.payload['sub'], 'default');
+      expect(jwt.payload['aud'], 'powersync');
+      expect(jwt.payload['role'], 'spend_trends_with_token');
+      expect(jwt.header?['kid'], 'spend-trends-dev-key');
+      expect(jwt.header?['alg'], 'HS256');
+      expect(
+        (jwt.payload['exp'] as int) - (jwt.payload['iat'] as int),
+        const Duration(hours: 24).inSeconds,
+      );
+    });
 
     test('token does not verify under a different secret', () {
-      const credentials = PowerSyncJwtCredentials(secret: 'shh', keyId: 'k');
-      final token = credentials.sign();
+      final token = _tokenSigner.sign();
 
       expect(
         () => JWT.verify(token, SecretKey('wrong')),
         throwsA(isA<JWTException>()),
       );
     });
+
+    test(
+      'an app left open for days signs a token that is still valid',
+      () async {
+        final List<int> expiries = [];
+        final launchedAt = DateTime(2026, 3, 2, 9);
+        for (final daysOpen in [0, 3]) {
+          final now = launchedAt.add(Duration(days: daysOpen));
+          final token = withClock(Clock.fixed(now), _tokenSigner.sign);
+          final int expiry = JWT.decode(token).payload['exp'] as int;
+          expect(expiry, greaterThan(now.millisecondsSinceEpoch ~/ 1000));
+          expiries.add(expiry);
+        }
+        expect(expiries.last - expiries.first, 3 * 24 * 60 * 60);
+      },
+    );
   });
 
   group('BackendHostResolver', () {
@@ -368,6 +378,7 @@ void main() {
       });
       final uploader = PostgrestCrudUploader(
         postgrestUrl: 'http://host:3000',
+        tokenSigner: _tokenSigner,
         conflictColumns: const {
           'cardio_route_points': 'workout_id,point_index',
         },
@@ -403,7 +414,10 @@ void main() {
         postedBody = request.body;
         return http.Response('', 201);
       });
-      final uploader = PostgrestCrudUploader(postgrestUrl: 'http://host:3000');
+      final uploader = PostgrestCrudUploader(
+        postgrestUrl: 'http://host:3000',
+        tokenSigner: _tokenSigner,
+      );
 
       await uploader.uploadPuts([
         _entry(1, UpdateType.put, 'cardio_workouts', 'w1', {
@@ -432,6 +446,7 @@ void main() {
       });
       final uploader = PostgrestCrudUploader(
         postgrestUrl: 'http://host:3000',
+        tokenSigner: _tokenSigner,
         conflictColumns: const {
           'cardio_best_efforts': 'workout_id,distance_meters',
         },
@@ -476,7 +491,10 @@ void main() {
         }
         return http.Response('', 201);
       });
-      final uploader = PostgrestCrudUploader(postgrestUrl: 'http://host:3000');
+      final uploader = PostgrestCrudUploader(
+        postgrestUrl: 'http://host:3000',
+        tokenSigner: _tokenSigner,
+      );
 
       await uploader.uploadPuts([
         _entry(1, UpdateType.put, 'plain', 'a', {'name': 'one'}),
@@ -501,6 +519,7 @@ void main() {
         });
         final uploader = PostgrestCrudUploader(
           postgrestUrl: 'http://host:3000',
+          tokenSigner: _tokenSigner,
           conflictColumns: const {
             'recipe_ingredients': 'recipe_id,ingredient_id',
           },
@@ -738,6 +757,28 @@ void main() {
         caption: 'Sync error',
       );
       expect(details.errorMessage, 'PostgREST conflict: 409');
+      expect(details.isSignInRefused, isFalse);
+    });
+
+    test('says a sign-in was refused, by PostgREST or PowerSync', () {
+      const uploadRefused = SignInRefusedException(
+        statusCode: 401,
+        responseBody: 'JWT expired',
+      );
+      for (final status in [
+        const SyncStatus(connected: true, uploadError: uploadRefused),
+        SyncStatus(connected: true, uploadError: uploadRefused.toString()),
+        SyncStatus(downloadError: SyncResponseException(401, 'Unauthorized')),
+      ]) {
+        expect(SyncStatusCaption.fromStatus(status), 'Sign-in refused');
+        final details = SyncStatusDetails.fromStatus(
+          status,
+          phase: SyncPhase.handshakeCountsAsConnecting(status),
+          caption: '',
+        );
+        expect(details.phase, SyncPhase.error);
+        expect(details.isSignInRefused, isTrue);
+      }
     });
 
     test('does not surface an idle sync-stream close', () {
@@ -779,7 +820,7 @@ void main() {
       final connector = ConfigurablePowerSyncConnector(
         currentPowersyncUrl: () => 'http://${resolver.currentHost}:8080',
         recheckBackendHost: resolver.refineByTcpProbe,
-        credentials: const PowerSyncJwtCredentials(secret: 'shh', keyId: 'k'),
+        tokenSigner: _tokenSigner,
         uploader: _RecordingUploader(),
         uploadStrategy: CoalescingBatchUploadStrategy(),
       );

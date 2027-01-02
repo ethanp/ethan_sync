@@ -34,7 +34,7 @@ dependencies:
 
 dev_dependencies:
   ffi: any
-  # Checks, independently, the token PowerSyncJwtCredentials signs.
+  # Checks, independently, the token SyncTokenSigner signs.
   dart_jsonwebtoken: ^2.14.0
   flutter_test:
     sdk: flutter

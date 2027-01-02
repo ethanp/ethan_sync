@@ -1,7 +1,7 @@
 import 'package:ethan_utils/headless.dart';
 import 'package:powersync_core/powersync_core.dart';
 
-import '../connection/powersync_jwt.dart';
+import '../connection/sync_token_signer.dart';
 import '../host/backend_endpoints.dart';
 import 'sync_config.dart';
 
@@ -58,8 +58,8 @@ abstract final class HomeServerEnv() {
 
   /// The standard LAN/Tailscale + JWT [SyncConfig].
   ///
-  /// [appName] is snake_case (e.g. `workbench`); the JWT key id is
-  /// `{app-name}-dev-key`.
+  /// [appName] is the app's database name on the server, snake_case (e.g.
+  /// `workbench`).
   static SyncConfig syncConfig({
     required Future<String> Function() databasePath,
     required String appName,
@@ -73,7 +73,6 @@ abstract final class HomeServerEnv() {
     void Function(String)? onSyncError,
     PowerSyncOpenFactory Function(String databasePath)? openFactory,
   }) {
-    final kebabName = appName.replaceAll('_', '-');
     return SyncConfig(
       hostResolution: HostResolutionSettings(
         candidates: hostCandidates(),
@@ -85,10 +84,7 @@ abstract final class HomeServerEnv() {
         postgrest: postgrestPort,
         llmProxy: llmProxyPort,
       ),
-      jwtCredentials: PowerSyncJwtCredentials(
-        secret: jwtSecret(),
-        keyId: '$kebabName-dev-key',
-      ),
+      tokenSigner: SyncTokenSigner(secret: jwtSecret(), appName: appName),
       schema: schema,
       databasePath: databasePath,
       upload: upload,

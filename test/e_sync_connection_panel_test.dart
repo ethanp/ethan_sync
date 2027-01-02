@@ -80,9 +80,9 @@ class _Situation({
             labels: const {_homeLan: 'Home LAN', _tailscale: 'Tailscale'},
           ),
           ports: const SyncPorts(powersync: 1, postgrest: 2, llmProxy: 3),
-          jwtCredentials: const PowerSyncJwtCredentials(
+          tokenSigner: const SyncTokenSigner(
             secret: 'secret',
-            keyId: 'key',
+            appName: 'workouts',
           ),
           schema: const Schema([]),
           databasePath: () async => '',
@@ -221,6 +221,17 @@ final _situations = <_Situation>[
     headline: 'Sync error',
     status: _connected(uploadError: 'PostgREST conflict: 409'),
     pendingUploads: 1,
+  ),
+  _Situation(
+    name: 'Server refused the sign-in',
+    headline: 'Sign-in refused',
+    status: _connected(
+      uploadError: const SignInRefusedException(
+        statusCode: 401,
+        responseBody: '{"message":"JWT expired"}',
+      ),
+    ),
+    pendingUploads: 2,
   ),
   _Situation(
     name: 'Resting between sync windows',

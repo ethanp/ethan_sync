@@ -5,6 +5,9 @@ import 'package:ethan_utils/headless.dart';
 import 'package:http/http.dart' as http;
 import 'package:powersync_core/powersync_core.dart';
 
+import '../connection/postgrest_client.dart';
+import '../connection/sign_in_refused.dart';
+import '../connection/sync_token_signer.dart';
 import '../connection/unreachable_backend.dart';
 
 const _log = ELogger('PostgrestCrudUploader');
@@ -21,7 +24,7 @@ enum ConflictOutcome() {
 }
 
 /// Everything a [ConflictResolver] needs to reconcile a PostgREST 409, plus the
-/// PostgreSQL error-code probes the resolvers branch on. Carries the live HTTP
+/// PostgreSQL error-code probes the resolvers branch on. Carries the signed-in
 /// client so resolvers can issue their own follow-up requests.
 class PostgrestConflict({
   required final CrudEntry op,
@@ -60,10 +63,11 @@ class const ThrowingConflictResolver() extends ConflictResolver {
 ///
 /// Hides verb dispatch, idempotent upsert (`Prefer: resolution=merge-duplicates`),
 /// same-table PUT array POSTs, per-table `on_conflict` column selection,
-/// transient-vs-real error classification, and 409 delegation to the injected
+/// signing in, transient-vs-real error classification, and 409 delegation to the injected
 /// [ConflictResolver].
 class PostgrestCrudUploader({
   required final String postgrestUrl,
+  required final SyncTokenSigner _tokenSigner,
 
   /// table -> comma-separated unique columns for PostgREST `on_conflict`. Tables
   /// not listed fall back to the primary key.
@@ -79,7 +83,8 @@ class PostgrestCrudUploader({
   final int putRowsPerRequest = 200,
 }) {
   /// Returns true when the entry was discarded rather than uploaded.
-  Future<bool> upload(CrudEntry op, http.Client client) async {
+  Future<bool> upload(CrudEntry op, http.Client httpClient) async {
+    final PostgrestClient client = _signedIn(httpClient);
     try {
       switch (op.op) {
         case UpdateType.put:
@@ -102,8 +107,9 @@ class PostgrestCrudUploader({
   ///
   /// Returns how many ops were discarded by [ConflictResolver] (the rest
   /// uploaded).
-  Future<int> uploadPuts(List<CrudEntry> putOps, http.Client client) async {
+  Future<int> uploadPuts(List<CrudEntry> putOps, http.Client httpClient) async {
     if (putOps.isEmpty) return 0;
+    final PostgrestClient client = _signedIn(httpClient);
     try {
       var discarded = 0;
       for (final tablePuts in _putsGroupedByTable(putOps)) {
@@ -126,6 +132,9 @@ class PostgrestCrudUploader({
       rethrow;
     }
   }
+
+  PostgrestClient _signedIn(http.Client httpClient) =>
+      PostgrestClient(token: _tokenSigner.sign, httpClient: httpClient);
 
   void _deferTransientAndSurfaceRealFailures(
     CrudEntry op,
@@ -154,7 +163,10 @@ class PostgrestCrudUploader({
     return tableOrder.mapL((table) => putsByTable[table]!);
   }
 
-  Future<int> _upsertPutChunk(List<CrudEntry> chunk, http.Client client) async {
+  Future<int> _upsertPutChunk(
+    List<CrudEntry> chunk,
+    PostgrestClient client,
+  ) async {
     if (chunk.length == 1) {
       return await _upsertMergingDuplicates(chunk.single, client) ? 1 : 0;
     }
@@ -253,7 +265,7 @@ class PostgrestCrudUploader({
 
   Future<bool> _upsertMergingDuplicates(
     CrudEntry op,
-    http.Client client,
+    PostgrestClient client,
   ) async {
     final response = await client.post(
       Uri.parse(_upsertUrl(op.table)),
@@ -287,7 +299,7 @@ class PostgrestCrudUploader({
     return false;
   }
 
-  Future<void> _patch(CrudEntry op, http.Client client) async {
+  Future<void> _patch(CrudEntry op, PostgrestClient client) async {
     final response = await client.patch(
       Uri.parse('$postgrestUrl/${op.table}?id=eq.${op.id}'),
       headers: const {'Content-Type': 'application/json'},
@@ -297,7 +309,7 @@ class PostgrestCrudUploader({
     _log.fine('Uploaded update: ${_describeOp(op)}');
   }
 
-  Future<void> _delete(CrudEntry op, http.Client client) async {
+  Future<void> _delete(CrudEntry op, PostgrestClient client) async {
     final response = await client.delete(
       Uri.parse('$postgrestUrl/${op.table}?id=eq.${op.id}'),
     );
@@ -315,6 +327,12 @@ class PostgrestCrudUploader({
   }
 
   static void _throwIfPostgrestRejected(http.Response response, String action) {
+    if (SignInRefusedException.isStatus(response.statusCode)) {
+      throw SignInRefusedException(
+        statusCode: response.statusCode,
+        responseBody: response.body,
+      );
+    }
     if (response.statusCode >= 400) {
       throw Exception(
         'PostgREST $action error: ${response.statusCode} ${response.body}',

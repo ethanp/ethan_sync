@@ -1,6 +1,7 @@
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:powersync/powersync.dart';
 
+import '../connection/sign_in_refused.dart';
 import '../connection/unreachable_backend.dart';
 
 /// Human-readable PowerSync status for settings tiles and the status dialog.
@@ -15,7 +16,9 @@ abstract final class SyncStatusCaption() {
     bool isBetweenSyncWindows = false,
     int pendingUploads = 0,
   }) {
-    if (status.anyError.shouldSurfaceAsSyncError) return 'Sync error';
+    if (status.anyError.shouldSurfaceAsSyncError) {
+      return status.anyError.isSignInRefused ? 'Sign-in refused' : 'Sync error';
+    }
 
     if (!status.connected) {
       if (isBetweenSyncWindows &&

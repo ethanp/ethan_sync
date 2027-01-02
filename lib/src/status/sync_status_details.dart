@@ -1,6 +1,7 @@
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:powersync/powersync.dart';
 
+import '../connection/sign_in_refused.dart';
 import '../connection/unreachable_backend.dart';
 import 'sync_phase.dart';
 
@@ -16,6 +17,9 @@ class SyncStatusDetails({
   final int? totalOperations,
   final int pendingUploads = 0,
   final String? errorMessage,
+
+  /// The server turned down the app's token, which is why [phase] is an error.
+  final bool isSignInRefused = false,
 
   /// Why the last attempt failed when that only means the server could not be
   /// reached. Kept apart from [errorMessage], which needs the user's attention.
@@ -57,6 +61,7 @@ class SyncStatusDetails({
       errorMessage:
           errorMessage.userFacingSyncMessage ??
           status.anyError.userFacingSyncMessage,
+      isSignInRefused: status.anyError.isSignInRefused,
       lastConnectFailure: status.anyError.isUnreachableBackend
           ? status.anyError.toString()
           : null,

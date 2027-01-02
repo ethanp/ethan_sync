@@ -1,7 +1,7 @@
 import 'package:powersync_core/powersync_core.dart';
 
 import '../connection/initial_connect_policy.dart';
-import '../connection/powersync_jwt.dart';
+import '../connection/sync_token_signer.dart';
 import '../host/backend_endpoints.dart';
 import '../upload/postgrest_crud_uploader.dart';
 import '../upload/upload_strategy.dart';
@@ -90,7 +90,7 @@ class const ConnectionSettings._({
 class const SyncConfig({
   required final HostResolutionSettings hostResolution,
   required final SyncPorts ports,
-  required final PowerSyncJwtCredentials jwtCredentials,
+  required final SyncTokenSigner tokenSigner,
   required final Schema schema,
   required final Future<String> Function() databasePath,
   required final UploadSettings upload,

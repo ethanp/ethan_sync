@@ -3,14 +3,14 @@ import 'package:powersync_core/powersync_core.dart';
 
 import '../upload/postgrest_crud_uploader.dart';
 import '../upload/upload_strategy.dart';
-import 'powersync_jwt.dart';
+import 'sync_token_signer.dart';
 
 const _log = ELogger('PowerSyncUpload');
 
 /// The single [PowerSyncBackendConnector] for every app.
 ///
 /// Its two responsibilities — minting credentials and flushing the CRUD queue —
-/// are fully delegated: [credentials] signs the JWT, [uploadStrategy] orders and
+/// are fully delegated: [tokenSigner] signs the token, [uploadStrategy] orders and
 /// dispatches the batch through [uploader]. App differences live entirely in the
 /// injected strategy/uploader, so there is no app-specific branching here.
 ///
@@ -20,7 +20,7 @@ const _log = ELogger('PowerSyncUpload');
 class ConfigurablePowerSyncConnector({
   required final String Function() currentPowersyncUrl,
   required final Future<void> Function() recheckBackendHost,
-  required final PowerSyncJwtCredentials credentials,
+  required final SyncTokenSigner tokenSigner,
   required final PostgrestCrudUploader uploader,
   required final CrudBatchUploadStrategy uploadStrategy,
 
@@ -36,11 +36,13 @@ class ConfigurablePowerSyncConnector({
     _hasFetchedCredentials = true;
     return PowerSyncCredentials(
       endpoint: currentPowersyncUrl(),
-      token: credentials.sign(),
-      userId: credentials.userId,
+      token: tokenSigner.sign(),
+      userId: tokenSigner.userId,
     );
   }
 
+  /// Leaves the batch queued when any of it fails, a refused sign-in included:
+  /// PowerSync calls this again with the same changes after its retry delay.
   @override
   Future<void> uploadData(PowerSyncDatabase database) async {
     final batch = await database.getCrudBatch(limit: crudBatchLimit ?? 100);

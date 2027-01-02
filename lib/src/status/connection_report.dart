@@ -43,6 +43,15 @@ class const ConnectionReport({
       );
     }
     return switch (details.phase) {
+      SyncPhase.error when details.isSignInRefused => ConnectionReport(
+        headline: 'Sign-in refused',
+        explanation:
+            "The server did not accept this app's sign-in. Changes made here "
+            'are kept, and upload once it does.'
+            '${details.connected ? '' : ' ${_dataAge(details)}'}',
+        tone: EStatusTone.danger,
+        cause: details.errorMessage,
+      ),
       SyncPhase.error => ConnectionReport(
         headline: 'Sync error',
         explanation:
